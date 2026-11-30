@@ -143,6 +143,7 @@ const client = registered.factory(require);
 assert.ok(client.inject.includes('slots'));
 
 const slotRegistrations = [];
+const clientSource = { getSnapshot: () => ({ entries: [] }), subscribe: () => () => {} };
 const clientCtx = {
   effect: (factory) => factory(),
   locale: {
@@ -157,9 +158,7 @@ const clientCtx = {
     },
   },
   sessions: {
-    binding: () => ({
-      eventSource: { getSnapshot: () => ({ entries: [] }), subscribe: () => () => {} },
-    }),
+    binding: () => ({ eventSource: clientSource }),
   },
 };
 client.apply(clientCtx);
@@ -275,8 +274,11 @@ const failed = buildCalls(entries.slice(0, 3).concat([
 ]));
 assert.equal(failed[0].result.isError, true);
 
-assert.equal(slotRegistrations.length, 1, 'registers one View tab');
-const [{ options, component }] = slotRegistrations;
+assert.equal(slotRegistrations.length, 2, 'registers a composer dock and a View tab');
+const [dock, { options, component }] = slotRegistrations;
+assert.equal(dock.options.name, 'conversation.input.dock');
+assert.ok(dock.options.order < 0, 'music sits above the built-in task dock');
+assert.equal(dock.options.inject('session').music, options.inject('session').music);
 assert.equal(options.name, 'conversation.view');
 assert.equal(options.id, 'youth-mode');
 assert.equal(typeof options.label, 'function');
@@ -286,9 +288,8 @@ assert.equal(typeof component, 'function');
 // Render once with stub hooks: a component that throws blanks the slot entry.
 assert.ok(client.__test, 'test hooks survive the factory');
 const rendered = component({
+  ...options.inject('session'),
   source: { getSnapshot: () => ({ entries }), subscribe: () => () => {} },
-  t: (key) => key,
-  useInput: () => ({ draft: 'x'.repeat(30) }),
 });
 assert.ok(rendered, 'view renders');
 
@@ -307,13 +308,16 @@ function collect(node, output) {
 }
 const nodes = [];
 collect(rendered, nodes);
-const player = nodes.find((node) => node.props.className === 'ym-player');
+assert.ok(!nodes.some((node) => node.props.className === 'ym-foot'), 'the log tab does not mount a second player');
+const dockNodes = [];
+collect(dock.component({ ...dock.options.inject('session'), useInput: () => ({ draft: 'x'.repeat(30) }) }), dockNodes);
+const player = dockNodes.find((node) => node.props.className === 'ym-player');
 assert.equal(player.children[0].props['aria-label'], 'bgm.openFolder', 'opens the music folder before the playback control');
 assert.equal(player.children[1].props.className, 'ym-playback');
-const slider = nodes.find((node) => node.type === 'input' && node.props.type === 'range');
+const slider = dockNodes.find((node) => node.type === 'input' && node.props.type === 'range');
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
-assert.ok(nodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
+assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
 const row = nodes.find((node) => node.props && node.props.call && typeof node.type === 'function');
 assert.ok(row, 'renders a tool-call row');
 const rowNodes = [];

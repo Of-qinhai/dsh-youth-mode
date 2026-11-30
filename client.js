@@ -97,7 +97,8 @@ window.__ModuleLoader__.load({
 .ym-meta.running{color:#f4c47a}
 .ym-err{margin:0 0 5px;padding-left:18px;color:#fca5a5;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:hidden}
 .ym-cursor{display:inline-block;width:7px;height:12px;margin-left:3px;background:var(--ym-accent);box-shadow:0 0 8px #8ff8be70;vertical-align:-1px;animation:ym-blink 1.1s steps(2,start) infinite}
-.ym-foot{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,28%);align-items:center;gap:16px;padding:11px 14px;border-top:1px solid #33444e;background:linear-gradient(180deg,#182329,#10191e);font-size:11px}
+.ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;min-inline-size:0;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.ym-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,28%);align-items:center;gap:12px;padding:8px 10px;border:1px solid #33444e;border-radius:10px;background:linear-gradient(180deg,#182329,#10191e);font-size:11px}
 .ym-spectrum{box-sizing:border-box;display:block;inline-size:100%;block-size:72px;min-inline-size:0;padding:6px 10px;border:1px solid #304148;border-radius:4px;background:linear-gradient(180deg,#0c161a,#091014);contain:paint}
 .ym-transport{position:relative;display:flex;align-items:center;min-inline-size:0}
 .ym-track-progress{position:absolute;inset:1px;inline-size:calc(100% - 2px);block-size:calc(100% - 2px);appearance:none;border:0 solid;border-radius:3px;overflow:clip;background:transparent;pointer-events:none;--ym-progress-fill:repeating-linear-gradient(90deg,transparent 0 7px,#09141855 7px 8px),linear-gradient(90deg,#327a6d40,#73efbe38)}
@@ -146,7 +147,7 @@ window.__ModuleLoader__.load({
 .ym-playlist-fallback{position:relative;flex:1;min-inline-size:0}
 .ym-playlist-fallback>.ym-playlist-panel{position:absolute;inset-block-end:calc(100% + 8px);inset-inline-end:0;max-inline-size:min(360px,65vw);max-block-size:40dvh;z-index:1}
 @keyframes ym-blink{0%,100%{opacity:1}50%{opacity:0}}
-@container (max-width:560px){.ym-foot{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 10px}.ym-spectrum{block-size:50px}}
+@container ym-music (max-width:560px){.ym-foot{grid-template-columns:minmax(0,1fr);gap:8px}.ym-spectrum{block-size:50px}}
 @media (pointer:coarse){.ym-player button,.ym-transport>.ym-track,.ym-playlist-fallback>.ym-track{min-block-size:40px;min-inline-size:40px}}
 @media (prefers-reduced-motion:reduce){.ym-cursor{animation:none}}
 `;
@@ -553,20 +554,27 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function YouthView(props) {
+    function useReducedMotion() {
+      const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.(REDUCED_MOTION).matches ?? false);
+
+      useEffect(() => {
+        const preference = window.matchMedia?.(REDUCED_MOTION);
+        const update = () => setReducedMotion(preference.matches);
+        preference?.addEventListener('change', update);
+        return () => preference?.removeEventListener('change', update);
+      }, []);
+      return reducedMotion;
+    }
+
+    function MusicDock(props) {
       const source = props.source || EMPTY_SOURCE;
       const t = typeof props.t === 'function' ? props.t : (key) => key;
       const window_ = useEventWindow(source);
       const entries = window_.entries || [];
       const summary = useMemo(() => summarize(entries), [window_]);
-      const calls = useMemo(() => buildCalls(entries), [window_]);
-      // Rendering every loaded call would grow without bound on long sessions.
-      const visibleCalls = calls.length > 300 ? calls.slice(-300) : calls;
-      const streaming = useMemo(() => buildStreaming(entries), [window_]);
-      const streamingLength = useMemo(() => streaming.reduce((length, call) => length + call.args.length, 0), [streaming]);
       const input = typeof props.useInput === 'function' ? props.useInput((state) => state) : undefined;
       const draftLength = input && typeof input.draft === 'string' ? input.draft.length : 0;
-      const promptPath = useMemo(() => shortPath(props.cwd), [props.cwd]);
+      const music = props.music;
 
       const [config, setConfig] = useState(null);
       const [savedMode, setMode] = useState(readMode);
@@ -590,27 +598,10 @@ window.__ModuleLoader__.load({
       const typingActiveRef = useRef(false);
       // A long prompt arms the next turn so music starts at send time.
       const armedRef = useRef(false);
-      const scrollRef = useRef(null);
-      // Display-only typewriter: revealed character counts per call id.
-      const revealRef = useRef(new Map());
-      const totalsRef = useRef(new Map());
-      const tickerRef = useRef(null);
-      const baselineRef = useRef(false);
-      const typingPendingRef = useRef(false);
-      const typingAliveRef = useRef(null);
       const autoStartedRef = useRef(false);
       const canvasRef = useRef(null);
       const progressRef = useRef(null);
-      const beatUntilRef = useRef(0);
-      const [revealTick, bump] = useState(0);
-      const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.(REDUCED_MOTION).matches ?? false);
-
-      useEffect(() => {
-        const preference = window.matchMedia?.(REDUCED_MOTION);
-        const update = () => setReducedMotion(preference.matches);
-        preference?.addEventListener('change', update);
-        return () => preference?.removeEventListener('change', update);
-      }, []);
+      const reducedMotion = useReducedMotion();
 
       useEffect(() => {
         const controller = new AbortController();
@@ -843,7 +834,7 @@ window.__ModuleLoader__.load({
               for (const band of bands) updateMeterBand(band, 0, now, elapsed);
               paintSpectrum(context, bands);
             }
-            beatUntilRef.current = 0;
+            music.beatUntil = 0;
             return;
           }
           const { analyser, spectrum, edges, bassStart, bassEnd } = graph;
@@ -851,7 +842,7 @@ window.__ModuleLoader__.load({
           let bass = 0;
           for (let bin = bassStart; bin <= bassEnd; bin += 1) bass += 10 ** (spectrum[bin] / 10);
           detectBeat(pulse, bass / (bassEnd - bassStart + 1), now, elapsed);
-          beatUntilRef.current = pulse.until;
+          music.beatUntil = pulse.until;
 
           for (let band = 0; band < SPECTRUM_BANDS; band += 1) {
             const start = edges[band];
@@ -866,7 +857,7 @@ window.__ModuleLoader__.load({
         frame = requestAnimationFrame(update);
         return () => {
           cancelAnimationFrame(frame);
-          beatUntilRef.current = 0;
+          music.beatUntil = 0;
         };
       }, [active, mode, reducedMotion, track.id]);
 
@@ -875,10 +866,6 @@ window.__ModuleLoader__.load({
           cancelIdle();
           cancelFade();
           playTokenRef.current += 1;
-          if (tickerRef.current !== null) {
-            clearInterval(tickerRef.current);
-            tickerRef.current = null;
-          }
           // Pause only: the element and its position survive a remount.
           playingRef.current = false;
           if (bgm.audio !== null) {
@@ -912,8 +899,11 @@ window.__ModuleLoader__.load({
           runModeRef.current = false;
           typingActiveRef.current = false;
           armedRef.current = false;
-          // Let the last command finish typing; the idle timer fades after it.
-          if (!typingPendingRef.current && (playingRef.current || idleTimerRef.current !== null)) stop();
+          // Let the last command finish typing, with a timer even if the tab closes.
+          if (playingRef.current || idleTimerRef.current !== null) {
+            if (music.typingPending) kick();
+            else stop();
+          }
           return;
         }
         if (summary.running && !previous.running) {
@@ -949,53 +939,13 @@ window.__ModuleLoader__.load({
         }
       }, [cancelIdle, config, draftLength, kick, mode, pausedByUser, play, stop, summary]);
 
-      const typeCps = Number(config?.typeCps) || 30;
       useEffect(() => {
-        const reveal = revealRef.current;
-        let pending = false;
-        for (const [id, length] of totalsRef.current) {
-          if ((reveal.get(id) ?? length) < length) {
-            pending = true;
-            break;
-          }
-        }
-        if (!pending) {
-          if (tickerRef.current !== null) {
-            clearInterval(tickerRef.current);
-            tickerRef.current = null;
-          }
-          return;
-        }
-        if (tickerRef.current !== null) return;
-        let credit = 0;
-        tickerRef.current = setInterval(() => {
-          const step = typewriterStep(typeCps, credit, performance.now() < beatUntilRef.current);
-          credit = step.credit;
-          if (step.count === 0) return;
-          if (advanceReveal(revealRef.current, totalsRef.current, step.count)) {
-            bump((value) => value + 1);
-            if (typingAliveRef.current !== null) typingAliveRef.current();
-          } else {
-            clearInterval(tickerRef.current);
-            tickerRef.current = null;
-          }
-        }, TYPE_TICK_MS);
-      }, [revealTick, typeCps, window_, calls.length, streaming.length]);
-
-      // Follow the log on every event: the panel itself when it scrolls,
-      // otherwise the conversation scrollport the panel sits in.
-      useEffect(() => {
-        const element = scrollRef.current;
-        if (element === null) return;
-        const follow = () => {
-          element.scrollTop = element.scrollHeight;
-          const outer = element.closest('[data-conversation-scroll]');
-          if (outer !== null) outer.scrollTop = outer.scrollHeight;
+        music.typeCps = Number(config?.typeCps) || 30;
+        music.onTyping = () => {
+          if (!runModeRef.current && mode !== 'off' && config !== null) kick();
         };
-        follow();
-        const frame = requestAnimationFrame(follow);
-        return () => cancelAnimationFrame(frame);
-      }, [window_, calls.length, streaming.length, streamingLength, summary.running, revealTick]);
+        return () => { music.onTyping = null; };
+      }, [config, kick, mode, music]);
 
       const toggle = () => {
         const next = mode === 'off' ? 'auto' : 'off';
@@ -1152,6 +1102,102 @@ window.__ModuleLoader__.load({
         ),
       );
 
+      return h(
+        'div',
+        { className: 'ym-music' },
+        h('style', null, CSS),
+        h(
+          'div',
+          { className: 'ym-foot' },
+          h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
+          h(
+            'div',
+            { className: 'ym-transport' },
+            h('progress', { className: 'ym-track-progress', ref: progressRef, hidden: true, value: 0, 'aria-label': t('bgm.progress') }),
+            nativePopover
+              ? h(React.Fragment, null, trackTrigger, playlist)
+              : h('details', { className: 'ym-playlist-fallback' }, trackTrigger, playlist),
+          ),
+        ),
+      );
+    }
+
+    function YouthView(props) {
+      const source = props.source || EMPTY_SOURCE;
+      const t = typeof props.t === 'function' ? props.t : (key) => key;
+      const window_ = useEventWindow(source);
+      const entries = window_.entries || [];
+      const summary = useMemo(() => summarize(entries), [window_]);
+      const calls = useMemo(() => buildCalls(entries), [window_]);
+      // Rendering every loaded call would grow without bound on long sessions.
+      const visibleCalls = calls.length > 300 ? calls.slice(-300) : calls;
+      const streaming = useMemo(() => buildStreaming(entries), [window_]);
+      const streamingLength = useMemo(() => streaming.reduce((length, call) => length + call.args.length, 0), [streaming]);
+      const promptPath = useMemo(() => shortPath(props.cwd), [props.cwd]);
+
+      const music = props.music;
+      const scrollRef = useRef(null);
+      // Display-only typewriter: revealed character counts per call id.
+      const revealRef = useRef(new Map());
+      const totalsRef = useRef(new Map());
+      const tickerRef = useRef(null);
+      const baselineRef = useRef(false);
+      const [revealTick, bump] = useState(0);
+      const reducedMotion = useReducedMotion();
+
+      useEffect(() => () => {
+        clearInterval(tickerRef.current);
+        tickerRef.current = null;
+        music.typingPending = false;
+      }, [music]);
+
+      useEffect(() => {
+        const reveal = revealRef.current;
+        let pending = false;
+        for (const [id, length] of totalsRef.current) {
+          if ((reveal.get(id) ?? length) < length) {
+            pending = true;
+            break;
+          }
+        }
+        if (!pending) {
+          if (tickerRef.current !== null) {
+            clearInterval(tickerRef.current);
+            tickerRef.current = null;
+          }
+          return;
+        }
+        if (tickerRef.current !== null) return;
+        let credit = 0;
+        tickerRef.current = setInterval(() => {
+          const step = typewriterStep(music.typeCps, credit, performance.now() < music.beatUntil);
+          credit = step.credit;
+          if (step.count === 0) return;
+          if (advanceReveal(revealRef.current, totalsRef.current, step.count)) {
+            bump((value) => value + 1);
+            music.onTyping?.();
+          } else {
+            clearInterval(tickerRef.current);
+            tickerRef.current = null;
+          }
+        }, TYPE_TICK_MS);
+      }, [revealTick, window_, calls.length, streaming.length]);
+
+      // Follow the log on every event: the panel itself when it scrolls,
+      // otherwise the conversation scrollport the panel sits in.
+      useEffect(() => {
+        const element = scrollRef.current;
+        if (element === null) return;
+        const follow = () => {
+          element.scrollTop = element.scrollHeight;
+          const outer = element.closest('[data-conversation-scroll]');
+          if (outer !== null) outer.scrollTop = outer.scrollHeight;
+        };
+        follow();
+        const frame = requestAnimationFrame(follow);
+        return () => cancelAnimationFrame(frame);
+      }, [window_, calls.length, streaming.length, streamingLength, summary.running, revealTick]);
+
       const reveal = revealRef.current;
       const totals = new Map();
       // The first non-empty snapshot is history: show it whole. Only rows that
@@ -1185,10 +1231,7 @@ window.__ModuleLoader__.load({
         if (shown < text.length) typingPending = true;
         return h(StreamingRow, { key: `stream:${call.id}`, call, t, promptPath, shownText: text.slice(0, shown) });
       });
-      typingPendingRef.current = typingPending;
-      typingAliveRef.current = () => {
-        if (!runModeRef.current && mode !== 'off' && config !== null) kick();
-      };
+      music.typingPending = typingPending;
       totalsRef.current = totals;
       if (hasRows) baselineRef.current = true;
       for (const id of reveal.keys()) if (!totals.has(id)) reveal.delete(id);
@@ -1222,19 +1265,6 @@ window.__ModuleLoader__.load({
                 )
               : null,
         ),
-        h(
-          'div',
-          { className: 'ym-foot' },
-          h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
-          h(
-            'div',
-            { className: 'ym-transport' },
-            h('progress', { className: 'ym-track-progress', ref: progressRef, hidden: true, value: 0, 'aria-label': t('bgm.progress') }),
-            nativePopover
-              ? h(React.Fragment, null, trackTrigger, playlist)
-              : h('details', { className: 'ym-playlist-fallback' }, trackTrigger, playlist),
-          ),
-        ),
       );
     }
 
@@ -1249,6 +1279,25 @@ window.__ModuleLoader__.load({
           Object.assign(bgm, { audio: null, graph: null, loaded: false, trackName: '', trackId: null, pausedByUser: false });
         }, 'youth-mode: BGM cleanup');
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'youth-mode: dictionaries');
+        const musicBySource = new WeakMap();
+        const sessionProps = (sessionId) => {
+          const source = ctx.sessions.binding(sessionId)?.eventSource ?? EMPTY_SOURCE;
+          let music = musicBySource.get(source);
+          if (music === undefined) {
+            music = { beatUntil: 0, typeCps: 30, typingPending: false, onTyping: null };
+            musicBySource.set(source, music);
+          }
+          return { source, music, t: (key) => ctx.locale.bind(NS)(key) };
+        };
+        ctx.slots.inject('conversation.input.dock', () =>
+          ctx.slots.register({
+            name: 'conversation.input.dock',
+            id: 'youth-mode-music',
+            order: -10,
+            locale: NS,
+            inject: sessionProps,
+          }, MusicDock),
+        );
         ctx.slots.inject('conversation.view', () =>
           ctx.slots.register(
             {
@@ -1258,14 +1307,8 @@ window.__ModuleLoader__.load({
               locale: NS,
               label: () => ctx.locale.bind(NS)('view.label'),
               inject: (sessionId) => {
-                const binding = ctx.sessions.binding(sessionId);
                 const row = ctx.sessions.list?.getSnapshot?.().byId?.[sessionId];
-                return {
-                  sessionId,
-                  source: binding === undefined ? EMPTY_SOURCE : binding.eventSource,
-                  cwd: row?.cwd,
-                  t: (key) => ctx.locale.bind(NS)(key),
-                };
+                return { ...sessionProps(sessionId), cwd: row?.cwd };
               },
             },
             YouthView,

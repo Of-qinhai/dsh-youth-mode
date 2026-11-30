@@ -9,8 +9,8 @@
 ## Quick start
 
 1. In DSH Desktop or the Web UI, open **Plugins → Add plugin** and enter `@ohmynpm/dsh-youth-mode`.
-2. Choose **Install → Enable now**, open a conversation, and select **Youth mode** at the top. If the tab is missing, refresh the interface and reopen the conversation.
-3. Click **Choose a track** or the current track in the bottom bar. In the playlist, click the **folder icon** to the left of Play and add music to the folder that opens.
+2. Choose **Install → Enable now** and open a conversation. The music bar sits above the message box, above the task list when it is visible. The **Youth mode** tab at the top opens the command log.
+3. Click **Choose a track** or the current track in the music bar. In the playlist, click the **folder icon** to the left of Play and add music to the folder that opens.
 4. Return to DSH or wait about 10 seconds. Select a track or press Play. The volume slider is at the bottom of the playlist, and the browser remembers your setting.
 
 You can also ask DSH to install and enable `@ohmynpm/dsh-youth-mode`. To install from GitHub or a `.tgz` archive, enter the repository URL or the archive’s absolute path in **Add plugin**. [GitHub repository](https://github.com/Of-qinhai/dsh-youth-mode)
@@ -79,7 +79,7 @@ See the [bundle configuration](https://github.com/Of-qinhai/dsh-youth-mode/blob/
 | --- | --- |
 | Switch to the Youth mode tab | Shows the terminal log (history appears complete, no typing replay) |
 | Send after typing a long prompt | BGM starts immediately and runs through the turn |
-| Track name in the bottom bar | Open the playlist and select a track to play. |
+| Track name in the music bar | Open the playlist and select a track to play. |
 | Top of the playlist | Open the music folder in the file manager, play or pause, skip to the next track in order, or toggle BGM. |
 | Bottom of the playlist | Adjust the volume. The browser remembers your setting. |
 
