@@ -110,11 +110,9 @@ window.__ModuleLoader__.load({
 .ym-meter{position:relative;min-inline-size:0}
 .ym-spectrum{box-sizing:border-box;display:block;inline-size:100%;block-size:72px;min-inline-size:0;padding:6px 10px;border:1px solid #304148;border-radius:4px;background:linear-gradient(180deg,#0c161a,#091014);contain:paint}
 .ym-meter-state{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
-.ym-meter-badge{display:flex;align-items:center;gap:9px;padding:5px 10px;border:1px solid #3e555c;border-radius:4px;background:#0b161c;color:#b7cbd2;font-size:12px;font-weight:600;line-height:1.3}
-.ym-meter[data-standby] .ym-meter-badge{border-color:#478779;color:#acf4dc}
-.ym-meter[data-standby] .ym-meter-badge::before{content:"";inline-size:8px;block-size:8px;border-radius:50%;background:#82efc3;box-shadow:0 0 10px #60e4ad88}
-@media (prefers-reduced-motion:no-preference){.ym-meter[data-standby] .ym-meter-badge::before{animation:ym-standby 4.8s ease-in-out}}
-@keyframes ym-standby{0%,100%{opacity:1}50%{opacity:.4}}
+.ym-meter-badge{padding:5px 10px;border:1px solid #3e555c;border-radius:4px;background:#0b161c;color:#b7cbd2;font-size:12px;font-weight:600;line-height:1.3}
+.ym-meter[data-state=standby] .ym-meter-badge{border-color:#478779;color:#acf4dc}
+.ym-meter[data-state=paused] .ym-meter-badge{border-color:#8c7046;color:#ffdb9f}
 .ym-transport{position:relative;display:flex;align-items:center;min-inline-size:0}
 .ym-track-progress{position:absolute;inset:1px;inline-size:calc(100% - 2px);block-size:calc(100% - 2px);appearance:none;border:0 solid;border-radius:3px;overflow:clip;background:transparent;pointer-events:none;--ym-progress-fill:repeating-linear-gradient(90deg,transparent 0 7px,#09141855 7px 8px),linear-gradient(90deg,#327a6d40,#73efbe38)}
 .ym-track-progress::-webkit-progress-bar{background:transparent}
@@ -439,7 +437,7 @@ window.__ModuleLoader__.load({
     const METER_COLORS = ['#27694f', '#3fa782', '#62d7ab', '#93e6be', '#c1e6a8', '#e7be79'];
     const BASS_COLORS = ['#205663', '#2e8999', '#55bdc4', '#85ddda', '#e7be79', '#ffd998'];
 
-    function paintSpectrum(context, bands) {
+    function paintSpectrum(context, bands, restingColor = null) {
       const { width, height } = context.canvas;
       const column = width / SPECTRUM_BANDS;
       const row = height / SPECTRUM_LEVELS;
@@ -450,9 +448,10 @@ window.__ModuleLoader__.load({
         const x = Math.round(index * column + (column - blockWidth) / 2);
         const lit = Math.round(level);
         const colors = index < BASS_BANDS ? BASS_COLORS : METER_COLORS;
+        const restingRows = restingColor ? 1 + Math.floor(4 * (1 - Math.abs((index + 0.5) * 2 / bands.length - 1))) : 0;
         for (let step = 0; step < SPECTRUM_LEVELS; step += 1) {
           const color = colors[Math.floor(step * colors.length / SPECTRUM_LEVELS)];
-          context.fillStyle = step < lit ? color : '#172429';
+          context.fillStyle = step < restingRows ? restingColor : step < lit ? color : '#172429';
           context.fillRect(x, height - (step + 1) * row + 2, blockWidth, row - 2);
         }
         const peakStep = Math.round(peak);
@@ -827,12 +826,37 @@ window.__ModuleLoader__.load({
         };
       }, [kick, mode, pausedByUser, play, reducedMotion]);
 
+      const tracks = config?.tracks ?? [];
+      const isPlaying = mode !== 'off' && active && !pausedByUser;
+      let meterState;
+      if (mode === 'off') meterState = 'off';
+      else if (pausedByUser) meterState = 'paused';
+      else if (isPlaying && volume === 0) meterState = 'muted';
+      else if (!active && tracks.length > 0) meterState = 'standby';
+
       useEffect(() => {
         const context = canvasRef.current?.getContext('2d');
         if (!context) return;
         const bands = Array.from({ length: SPECTRUM_BANDS }, () => ({ level: 0, peak: 0, holdUntil: 0 }));
+        if (meterState === 'paused' || meterState === 'standby') {
+          const rgb = meterState === 'paused' ? '239, 174, 86' : '84, 224, 186';
+          paintSpectrum(context, bands, `rgba(${rgb}, 0.48)`);
+          if (reducedMotion) return;
+          const started = performance.now();
+          let last = started;
+          let frame;
+          const breathe = (now) => {
+            frame = requestAnimationFrame(breathe);
+            if (now - last < 40) return;
+            last = now;
+            const light = 0.26 + 0.25 * (1 - Math.cos((now - started) * 2 * Math.PI / 4800));
+            paintSpectrum(context, bands, `rgba(${rgb}, ${light})`);
+          };
+          frame = requestAnimationFrame(breathe);
+          return () => cancelAnimationFrame(frame);
+        }
         paintSpectrum(context, bands);
-        if (!active || mode === 'off' || reducedMotion) return;
+        if (!isPlaying || meterState === 'muted' || reducedMotion) return;
         if (bgm.audio && !bgm.audio.paused) connectSpectrum(bgm.audio);
 
         const pulse = { average: 0, previous: 0, until: -Infinity };
@@ -874,7 +898,7 @@ window.__ModuleLoader__.load({
           cancelAnimationFrame(frame);
           music.beatUntil = 0;
         };
-      }, [active, mode, reducedMotion, track.id]);
+      }, [isPlaying, meterState, music, reducedMotion, track.id]);
 
       useEffect(
         () => () => {
@@ -969,14 +993,7 @@ window.__ModuleLoader__.load({
         if (next === 'off') stop(true);
       };
 
-      const tracks = config?.tracks ?? [];
       const selected = tracks.find((song) => (song.key ?? song.id) === track.id) ?? tracks[0];
-      const isPlaying = mode !== 'off' && active && !pausedByUser;
-      let meterState;
-      if (mode === 'off') meterState = 'off';
-      else if (pausedByUser) meterState = 'paused';
-      else if (isPlaying && volume === 0) meterState = 'muted';
-      else if (!active && tracks.length > 0) meterState = 'standby';
       const selectedId = isPlaying ? track.id : (selected?.key ?? selected?.id);
       const trackName = isPlaying ? track.name : selected?.name ?? track.name;
       const trackLabel = trackName ? trackTitle(trackName) : t('bgm.choose');
@@ -1129,7 +1146,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ym-foot' },
-          h('div', { className: 'ym-meter', 'data-standby': meterState === 'standby' ? '' : undefined },
+          h('div', { className: 'ym-meter', 'data-state': meterState },
             h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
             meterState && h('div', { className: 'ym-meter-state' },
               h('span', { className: 'ym-meter-badge' }, t(`bgm.${meterState}`)),
