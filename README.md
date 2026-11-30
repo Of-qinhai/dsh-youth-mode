@@ -1,6 +1,6 @@
 # DSH Youth Mode
 
-`@ohmynpm/dsh-youth-mode` adds a terminal-style view for tool calls and command lines in DSH conversations. The player uses your own music, with a live spectrum and a typewriter that follows bass hits.
+`@ohmynpm/dsh-youth-mode` plays your local music above the DSH conversation input. It shows a live spectrum and can start playback automatically while you type or while DSH works.
 
 [简体中文](https://github.com/Of-qinhai/dsh-youth-mode/blob/main/docs/README.zh-CN.md) · [npm](https://www.npmjs.com/package/@ohmynpm/dsh-youth-mode)
 
@@ -9,7 +9,7 @@
 ## Quick start
 
 1. In DSH Desktop or the Web UI, open **Plugins → Add plugin** and enter `@ohmynpm/dsh-youth-mode`.
-2. Choose **Install → Enable now** and open a conversation. The music bar sits above the message box, above the task list when it is visible. The **Youth mode** tab at the top opens the command log.
+2. Choose **Install → Enable now** and open a conversation. The music bar sits above the message box, above the task list when it is visible.
 3. Click **Choose a track** or the current track in the music bar. In the playlist, click the **folder icon** to the left of Play and add music to the folder that opens.
 4. Return to DSH or wait about 10 seconds. Select a track or press Play. The volume slider is at the bottom of the playlist, and the browser remembers your setting.
 
@@ -19,10 +19,6 @@ You can also ask DSH to install and enable `@ohmynpm/dsh-youth-mode`. To install
 
 ## Features
 
-- **Youth mode tab**: a new conversation view next to the normal chat; the default stays on chat.
-- **Commands only**: a terminal transcript in the form `[time] ~/path $ command`; multi-line or huge commands collapse to the first line plus `(+N lines)`.
-- **Typewriter**: commands reveal at `typeCps`, with a brief speed boost on pronounced bass hits. A system preference for reduced motion shows commands immediately.
-- **Auto-scroll**: always follows new commands and streamed arguments.
 - **BGM**:
   - The playlist loads automatically. With BGM enabled, the first visit starts at the first track.
   - Click the track name to open the playlist with play, pause, next track, and BGM controls. Next follows playlist order.
@@ -64,7 +60,6 @@ See the [bundle configuration](https://github.com/Of-qinhai/dsh-youth-mode/blob/
 | `idleMs` | `1500` | Silence before fading out |
 | `fadeInMs` | `10000` | Fade-in duration (enforced minimum of 10 s) |
 | `fadeOutMs` | `10000` | Fade-out duration |
-| `typeCps` | `30` | Typewriter speed (chars/sec) |
 | `mode` | `auto` | Default mode for the first run; the `♪` toggle remembers afterwards |
 
 ### Troubleshooting
@@ -77,7 +72,6 @@ See the [bundle configuration](https://github.com/Of-qinhai/dsh-youth-mode/blob/
 
 | Action | Behaviour |
 | --- | --- |
-| Switch to the Youth mode tab | Shows the terminal log (history appears complete, no typing replay) |
 | Send after typing a long prompt | BGM starts immediately and runs through the turn |
 | Track name in the music bar | Open the playlist and select a track to play. |
 | Top of the playlist | Open the music folder in the file manager, play or pause, skip to the next track in order, or toggle BGM. |
@@ -89,16 +83,14 @@ See the [bundle configuration](https://github.com/Of-qinhai/dsh-youth-mode/blob/
   - `/api/youth-mode-bgm?config=1` returns the track list, including display names and stable identifiers, and the playback settings.
   - `/api/youth-mode-bgm?key=…` returns the audio file. The identifier survives playlist reordering.
   - `POST /api/youth-mode-bgm/open-folder` opens the plugin’s music folder on the DSH host.
-- **Client half** ([client.js](client.js)) registers the tab through the `conversation.view` slot and folds the session event window (`tool/call`, `tool/result`, `assistant/live-chunk`) directly. It never subscribes to the model or writes session events.
-- BGM is a browser `<audio>` element with timer-based volume ramps; the element is reused across tab switches.
+- **Client half** ([client.js](client.js)) mounts the player in the `conversation.input.dock` slot. It reads conversation activity to start music during a turn and fade it out when the turn ends.
+- BGM uses a browser `<audio>` element and timer-based volume ramps.
 
 ## Known limitations
 
 - The audio route does not support Range: the first load or a track switch downloads the whole file, so a slow file gives a short silence before the fade-in.
 - If the browser blocks autoplay, the first click or key press retries playback.
-- Multi-line commands show only the first line plus a line count, not the full heredoc.
-- History is shown complete when the tab opens; no typing replay.
-- Depends on DSH client internals (`session.eventSource`, the `conversation.view` slot, exact `/api` routes); a DSH upgrade may require follow-up changes.
+- Depends on DSH client internals (`session.eventSource`, the `conversation.input.dock` slot, exact `/api` routes); a DSH upgrade may require follow-up changes.
 
 ## Releasing
 
@@ -120,7 +112,7 @@ Then use **Plugins → Add plugin** with the **absolute path** of that directory
 node test/smoke.mjs
 ```
 
-The offline smoke test covers the Host route bytes, config sanitisation, event folding, streamed command assembly and typewriter advancement.
+The offline smoke test covers the Host route bytes, config sanitisation, playback activity detection, dock registration, and spectrum response.
 
 ## Layout
 
@@ -129,7 +121,7 @@ The offline smoke test covers the Host route bytes, config sanitisation, event f
 ├── package.json         # bundle manifest (dsh.bundle.patch + dsh.client)
 ├── cordis.patch.yml     # plugin row and default config
 ├── index.js             # Host half: /api/youth-mode-bgm
-├── client.js            # Client half: tab, terminal view, BGM
+├── client.js            # Client half: conversation dock and music player
 ├── icon.svg
 ├── locale/              # Plugin Manager display strings
 ├── audio/               # local music directory

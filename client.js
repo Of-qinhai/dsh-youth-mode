@@ -1,9 +1,7 @@
 /**
  * Browser half of the youth-mode bundle.
  *
- * Contributes one Conversation View tab ("Youth mode") that renders a
- * terminal-like log of tool calls, and owns the BGM that plays while a long
- * input or output is in flight.
+ * Adds a music player above the conversation composer with activity-driven BGM.
  */
 window.__ModuleLoader__.load({
   id: '@local/youth-mode',
@@ -16,7 +14,7 @@ window.__ModuleLoader__.load({
     const API = '/api/youth-mode-bgm';
     const MODE_KEY = 'youth-mode.bgm.mode';
     const VOLUME_KEY = 'youth-mode.bgm.volume';
-    // One element per plugin instance: remounting the tab must not restart the track.
+    // Keep the audio element and track position across dock remounts.
     const bgm = { audio: null, graph: null, loaded: false, trackName: '', trackId: null, pausedByUser: false };
     const PLAYLIST_REFRESH_MS = 10000;
     const SPECTRUM_BANDS = 28;
@@ -26,7 +24,6 @@ window.__ModuleLoader__.load({
     const PEAK_HOLD_MS = 120;
     const PEAK_FALL_PER_SECOND = 18;
     const BAR_FALL_PER_SECOND = 112;
-    const TYPE_TICK_MS = 40;
     const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
     const EMPTY_SNAPSHOT = Object.freeze({ entries: [], revision: 0, change: { kind: 'replace', entries: [] }, hasMore: false });
     const EMPTY_SOURCE = {
@@ -35,14 +32,11 @@ window.__ModuleLoader__.load({
     };
 
     const ZH = {
-      'view.label': '青春模式',
-      'bar.title': 'youth://cmd',
       'bgm.progress': '歌曲播放进度',
       'bgm.standby': '待机',
       'bgm.paused': '已暂停',
       'bgm.off': 'BGM 已关闭',
       'bgm.muted': '已静音',
-      empty: '等待工具调用……',
       'bgm.choose': '选择曲目',
       'bgm.toggle': '切换 BGM 自动播放',
       'bgm.next': '下一首',
@@ -54,21 +48,13 @@ window.__ModuleLoader__.load({
       'bgm.volume': '音量',
       'bgm.loading': '正在读取曲目…',
       'bgm.empty': '曲库为空。可将音乐放进 audio/ 目录。',
-      'status.running': '执行中',
-      'status.ok': '完成',
-      'status.error': '失败',
-      'status.streaming': '输入中',
-      'bgm.hint': '输入/输出触发 · 点击切换',
     };
     const EN = {
-      'view.label': 'Youth mode',
-      'bar.title': 'youth://cmd',
       'bgm.progress': 'Track playback progress',
       'bgm.standby': 'Standby',
       'bgm.paused': 'Paused',
       'bgm.off': 'BGM off',
       'bgm.muted': 'Muted',
-      empty: 'waiting for tool calls…',
       'bgm.choose': 'Choose a track',
       'bgm.toggle': 'Toggle automatic BGM',
       'bgm.next': 'Next track',
@@ -80,31 +66,9 @@ window.__ModuleLoader__.load({
       'bgm.volume': 'Volume',
       'bgm.loading': 'Loading tracks…',
       'bgm.empty': 'No tracks. Add music to the audio/ folder.',
-      'status.running': 'running',
-      'status.ok': 'done',
-      'status.error': 'failed',
-      'status.streaming': 'streaming',
-      'bgm.hint': 'input/output triggers · click to toggle',
     };
 
     const CSS = `
-.ym-root{--ym-accent:#8ff8be;--ym-muted:#92a3ad;box-sizing:border-box;display:flex;flex-direction:column;height:100%;max-height:calc(var(--dsh-conversation-viewport-height,100dvh) - var(--dsh-composer-height,152px));min-height:0;overflow:hidden;container-type:inline-size;border:1px solid #2c3940;border-radius:10px;background:linear-gradient(150deg,#131d23,#0c1016 62%);color:#e5edf3;color-scheme:dark;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
-.ym-scroll{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;padding:12px 12px 16px;scrollbar-width:thin;scrollbar-color:#43545d transparent}
-.ym-line{display:flex;align-items:baseline;gap:8px;padding:4px 8px;border-inline-start:2px solid transparent;border-radius:2px;font-size:12.5px;line-height:1.65;flex-wrap:wrap}
-.ym-line:nth-child(even){background:#d1e2f006}
-.ym-line:hover{background:#d1e2f00e}
-.ym-line[data-state=streaming],.ym-line[data-state=running]{border-inline-start-color:var(--ym-accent);background:#8ff8be0e}
-.ym-line[data-state=error]{border-inline-start-color:#fa8d99}
-.ym-time{color:var(--ym-muted);white-space:nowrap;min-width:10ch;font-variant-numeric:tabular-nums}
-.ym-path{color:#9ed6ed;white-space:nowrap;max-width:min(40ch,37%);overflow:hidden;text-overflow:ellipsis}
-.ym-dollar{color:var(--ym-accent);white-space:nowrap}
-.ym-cmd{flex:1;min-width:0;color:#e5edf3;white-space:pre-wrap;overflow-wrap:anywhere}
-.ym-meta{flex:none;color:var(--ym-muted);font-size:11px;white-space:nowrap}
-.ym-meta.ok,.ym-meta.streaming{color:var(--ym-accent)}
-.ym-meta.error{color:#fa8d99}
-.ym-meta.running{color:#f4c47a}
-.ym-err{margin:0 0 5px;padding-left:18px;color:#fca5a5;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:hidden}
-.ym-cursor{display:inline-block;width:7px;height:12px;margin-left:3px;background:var(--ym-accent);box-shadow:0 0 8px #8ff8be70;vertical-align:-1px;animation:ym-blink 1.1s steps(2,start) infinite}
 .ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;min-inline-size:0;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,28%);align-items:center;gap:12px;padding:8px 10px;border:1px solid #33444e;border-radius:10px;background:linear-gradient(180deg,#182329,#10191e);font-size:11px}
 .ym-meter{position:relative;min-inline-size:0}
@@ -159,50 +123,9 @@ window.__ModuleLoader__.load({
 .ym-volume-value{text-align:end;color:var(--ym-accent);font-variant-numeric:tabular-nums}
 .ym-playlist-fallback{position:relative;flex:1;min-inline-size:0}
 .ym-playlist-fallback>.ym-playlist-panel{position:absolute;inset-block-end:calc(100% + 8px);inset-inline-end:0;max-inline-size:min(360px,65vw);max-block-size:40dvh;z-index:1}
-@keyframes ym-blink{0%,100%{opacity:1}50%{opacity:0}}
 @container ym-music (max-width:560px){.ym-foot{grid-template-columns:minmax(0,1fr);gap:8px}.ym-spectrum{block-size:50px}}
 @media (pointer:coarse){.ym-player button,.ym-transport>.ym-track,.ym-playlist-fallback>.ym-track{min-block-size:40px;min-inline-size:40px}}
-@media (prefers-reduced-motion:reduce){.ym-cursor{animation:none}}
 `;
-
-    function formatClock(ms) {
-      const date = new Date(ms);
-      if (Number.isNaN(date.getTime())) return '--:--:--';
-      const pad = (value) => String(value).padStart(2, '0');
-      return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-    }
-
-    function formatSeconds(from, to) {
-      if (typeof from !== 'number' || typeof to !== 'number' || to < from) return '';
-      return `${((to - from) / 1000).toFixed(1)}s`;
-    }
-
-    /** Pull the command line out of a tool-call argument blob. */
-    function commandOf(raw) {
-      if (typeof raw !== 'string' || raw.length === 0) return '';
-      try {
-        const args = JSON.parse(raw);
-        if (args && typeof args === 'object' && !Array.isArray(args)) {
-          if (typeof args.command === 'string' && args.command.length > 0) return args.command;
-          if (typeof args.cmd === 'string' && args.cmd.length > 0) return args.cmd;
-          if (Array.isArray(args.argv) && args.argv.every((item) => typeof item === 'string')) return args.argv.join(' ');
-          for (const key of ['path', 'file_path', 'url', 'pattern', 'query']) {
-            if (typeof args[key] === 'string' && args[key].length > 0) return args[key];
-          }
-        }
-      } catch {
-        // Partial or non-JSON arguments: show them raw.
-      }
-      return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw;
-    }
-
-    /** Best-effort command preview while the argument JSON is still streaming. */
-    function partialCommand(text) {
-      if (typeof text !== 'string' || text.length === 0) return '';
-      const match = /"(?:command|cmd)"\s*:\s*"((?:\\.|[^"\\])*)/.exec(text);
-      const value = match === null ? text : match[1].replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
-      return value.length > 300 ? `${value.slice(0, 300)}…` : value;
-    }
 
     function textLengthOf(content) {
       if (!Array.isArray(content)) return 0;
@@ -217,12 +140,10 @@ window.__ModuleLoader__.load({
       return entry && entry.event ? entry.event : undefined;
     }
 
-    /** Fold the loaded event window into the few live facts this view needs. */
+    /** Read activity signals from the session without inspecting tool arguments. */
     function summarize(entries) {
       let running = false;
       let turnText = 0;
-      let lastToolSeq = -1;
-      // Whether this turn has streamed or logged a tool call (the command line).
       let sawTool = false;
       for (const entry of entries) {
         const event = entryEvent(entry);
@@ -234,7 +155,6 @@ window.__ModuleLoader__.load({
         } else if (event.type === 'turn/end') {
           running = false;
         } else if (event.type === 'tool/call') {
-          lastToolSeq = event.seq;
           sawTool = true;
         } else if (event.type === 'assistant/live-chunk') {
           const chunk = event.data && event.data.chunk;
@@ -246,127 +166,7 @@ window.__ModuleLoader__.load({
           turnText = Math.max(turnText, textLengthOf(message && message.content));
         }
       }
-      return { running, turnText, lastToolSeq, sawTool };
-    }
-
-    /** Collect tool calls in the window and pair their results by callId. */
-    function buildCalls(entries) {
-      const calls = new Map();
-      const ordered = [];
-      for (const entry of entries) {
-        const event = entryEvent(entry);
-        if (event === undefined) continue;
-        if (event.type === 'tool/call') {
-          const data = event.data || {};
-          const id = String(data.callId);
-          const call = {
-            id,
-            seq: event.seq,
-            time: event.time,
-            name: typeof data.name === 'string' && data.name.length > 0 ? data.name : 'tool',
-            command: commandOf(data.arguments),
-            result: undefined,
-          };
-          calls.set(id, call);
-          ordered.push(call);
-        } else if (event.type === 'tool/result') {
-          const data = event.data || {};
-          const message = data.message || {};
-          const call = calls.get(String(message.source && message.source.callId));
-          if (call === undefined) continue;
-          call.result = {
-            time: event.time,
-            isError: message.isError === true || data.error !== undefined,
-            error: data.error,
-          };
-        }
-      }
-      return ordered;
-    }
-
-    /** Tool calls the model is still streaming (no durable tool/call yet). */
-    function buildStreaming(entries) {
-      const live = new Map();
-      const order = [];
-      for (const entry of entries) {
-        const event = entryEvent(entry);
-        if (event === undefined) continue;
-        if (event.type === 'turn/start') {
-          live.clear();
-          order.length = 0;
-          continue;
-        }
-        if (event.type === 'tool/call') {
-          live.delete(String(event.data && event.data.callId));
-          continue;
-        }
-        if (event.type !== 'assistant/live-chunk') continue;
-        const chunk = event.data && event.data.chunk;
-        if (chunk === undefined) continue;
-        if (chunk.type === 'tool-call-delta') {
-          const id = String(chunk.id);
-          let call = live.get(id);
-          if (call === undefined) {
-            call = { id, name: '', args: '', time: event.time };
-            live.set(id, call);
-            order.push(call);
-          }
-          if (typeof chunk.name === 'string' && chunk.name.length > 0) call.name = chunk.name;
-          if (typeof chunk.argumentsDelta === 'string') call.args += chunk.argumentsDelta;
-        } else if (chunk.type === 'block-end' && chunk.block && chunk.block.type === 'tool-call') {
-          let id = chunk.block.id === undefined ? '' : String(chunk.block.id);
-          if (id === '') {
-            // The settled block may omit its id; adopt the newest live call.
-            for (let index = order.length - 1; index >= 0; index -= 1) {
-              if (live.has(order[index].id)) {
-                id = order[index].id;
-                break;
-              }
-            }
-          }
-          if (id === '') continue;
-          let call = live.get(id);
-          if (call === undefined) {
-            call = { id, name: '', args: '', time: event.time };
-            live.set(id, call);
-            order.push(call);
-          }
-          if (typeof chunk.block.name === 'string' && chunk.block.name.length > 0) call.name = chunk.block.name;
-          if (typeof chunk.block.arguments === 'string') call.args = chunk.block.arguments;
-        }
-      }
-      return order.filter((call) => live.has(call.id));
-    }
-
-    function statusOf(call, running) {
-      if (call.result === undefined) return running ? 'running' : 'pending';
-      return call.result.isError ? 'error' : 'ok';
-    }
-
-    function errorText(call) {
-      if (call.result === undefined || !call.result.isError) return '';
-      const error = call.result.error;
-      if (typeof error === 'string') return error;
-      if (error && typeof error.message === 'string') return error.message;
-      return '';
-    }
-
-    /** Advance every unfinished reveal by `step` characters; returns whether anything moved. */
-    function advanceReveal(reveal, totals, step) {
-      let changed = false;
-      for (const [id, length] of totals) {
-        const shown = reveal.get(id) ?? length;
-        if (shown >= length) continue;
-        reveal.set(id, Math.min(length, shown + step));
-        changed = true;
-      }
-      return changed;
-    }
-
-    function typewriterStep(typeCps, credit, onBeat) {
-      const available = credit + typeCps * TYPE_TICK_MS * (onBeat ? 2 : 1);
-      const count = Math.floor(available / 1000);
-      return { count, credit: available - count * 1000 };
+      return { running, turnText, sawTool };
     }
 
     function connectSpectrum(audio) {
@@ -394,21 +194,9 @@ window.__ModuleLoader__.load({
         graph.edges = Array.from({ length: SPECTRUM_BANDS + 1 }, (_, index) =>
           Math.round(45 * (highHz / 45) ** (index / SPECTRUM_BANDS) / hzPerBin),
         );
-        graph.bassStart = Math.ceil(45 / hzPerBin);
-        graph.bassEnd = Math.floor(160 / hzPerBin);
       }).catch(() => {
         // The element can still play when analysis cannot be initialized.
       });
-    }
-
-    function detectBeat(pulse, energy, now, elapsed) {
-      const { average, previous, until } = pulse;
-      if (now >= until + 130 && energy > 0.00004 && energy > average * 2.5 && energy > previous * 1.5) {
-        pulse.until = now + 110;
-      }
-      const weight = 1 - Math.exp(-elapsed / 520);
-      pulse.average = average + (energy - average) * weight;
-      pulse.previous = energy;
     }
 
     function updateMeterBand(band, target, now, elapsed) {
@@ -507,67 +295,6 @@ window.__ModuleLoader__.load({
     }
 
     /** Terminal transcript keeps one compact line for huge heredocs. */
-    function compactCommand(text) {
-      if (typeof text !== 'string' || text.length === 0) return '';
-      const lines = text.split('\n');
-      const first = lines[0].length > 160 ? `${lines[0].slice(0, 160)}…` : lines[0];
-      return lines.length > 1 ? `${first}  (+${lines.length - 1} 行)` : first;
-    }
-
-    const SHELL_TOOLS = new Set(['bash', 'sh', 'shell', 'zsh', 'terminal', 'pwsh', 'powershell']);
-
-    /** Prompt path: `~/dsh-workspace-tmp`, `…/a/b`, or `~`. */
-    function shortPath(cwd) {
-      if (typeof cwd !== 'string' || cwd.length === 0) return '~';
-      let parts = cwd.split('/').filter(Boolean);
-      if (parts[0] === 'Users' && parts.length >= 2) parts = parts.slice(2);
-      if (parts.length === 0) return '~';
-      if (parts.length <= 2) return `~/${parts.join('/')}`;
-      return `…/${parts.slice(-2).join('/')}`;
-    }
-
-    function CmdRow({ call, running, t, promptPath, shownText, typing }) {
-      const state = statusOf(call, running);
-      const command = shownText.length > 0 ? shownText : '…';
-      const duration = call.result === undefined ? '' : formatSeconds(call.time, call.result.time);
-      const prefix = SHELL_TOOLS.has(call.name.toLowerCase()) ? '' : `${call.name} `;
-      const meta =
-        state === 'ok'
-          ? `✓ ${duration}`
-          : state === 'error'
-            ? `✗ ${duration || t('status.error')}`
-            : state === 'running'
-              ? '…'
-              : '';
-      return h(
-        React.Fragment,
-        null,
-        h(
-          'div',
-          { className: 'ym-line', 'data-state': state },
-          h('span', { className: 'ym-time' }, `[${formatClock(call.time)}]`),
-          h('span', { className: 'ym-path', title: promptPath }, promptPath),
-          h('span', { className: 'ym-dollar' }, '$'),
-          h('span', { className: 'ym-cmd' }, prefix, command, typing ? h('span', { className: 'ym-cursor' }) : null),
-          meta.length > 0 ? h('span', { className: `ym-meta ${state}` }, meta) : null,
-        ),
-        state === 'error' && errorText(call).length > 0 ? h('div', { className: 'ym-err' }, `! ${errorText(call)}`) : null,
-      );
-    }
-
-    function StreamingRow({ call, t, promptPath, shownText }) {
-      const prefix = SHELL_TOOLS.has(call.name.toLowerCase()) ? '' : `${call.name} `;
-      return h(
-        'div',
-        { className: 'ym-line', 'data-state': 'streaming' },
-        h('span', { className: 'ym-time' }, `[${formatClock(call.time)}]`),
-        h('span', { className: 'ym-path', title: promptPath }, promptPath),
-        h('span', { className: 'ym-dollar' }, '$'),
-        h('span', { className: 'ym-cmd' }, prefix, shownText.length > 0 ? shownText : '…', h('span', { className: 'ym-cursor' })),
-        h('span', { className: 'ym-meta streaming' }, t('status.streaming')),
-      );
-    }
-
     function useReducedMotion() {
       const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.(REDUCED_MOTION).matches ?? false);
 
@@ -588,7 +315,6 @@ window.__ModuleLoader__.load({
       const summary = useMemo(() => summarize(entries), [window_]);
       const input = typeof props.useInput === 'function' ? props.useInput((state) => state) : undefined;
       const draftLength = input && typeof input.draft === 'string' ? input.draft.length : 0;
-      const music = props.music;
 
       const [config, setConfig] = useState(null);
       const [savedMode, setMode] = useState(readMode);
@@ -859,7 +585,6 @@ window.__ModuleLoader__.load({
         if (!isPlaying || meterState === 'muted' || reducedMotion) return;
         if (bgm.audio && !bgm.audio.paused) connectSpectrum(bgm.audio);
 
-        const pulse = { average: 0, previous: 0, until: -Infinity };
         let lastFrame = performance.now();
         let frame;
         const update = (now) => {
@@ -873,15 +598,10 @@ window.__ModuleLoader__.load({
               for (const band of bands) updateMeterBand(band, 0, now, elapsed);
               paintSpectrum(context, bands);
             }
-            music.beatUntil = 0;
             return;
           }
-          const { analyser, spectrum, edges, bassStart, bassEnd } = graph;
+          const { analyser, spectrum, edges } = graph;
           analyser.getFloatFrequencyData(spectrum);
-          let bass = 0;
-          for (let bin = bassStart; bin <= bassEnd; bin += 1) bass += 10 ** (spectrum[bin] / 10);
-          detectBeat(pulse, bass / (bassEnd - bassStart + 1), now, elapsed);
-          music.beatUntil = pulse.until;
 
           for (let band = 0; band < SPECTRUM_BANDS; band += 1) {
             const start = edges[band];
@@ -894,11 +614,8 @@ window.__ModuleLoader__.load({
           paintSpectrum(context, bands);
         };
         frame = requestAnimationFrame(update);
-        return () => {
-          cancelAnimationFrame(frame);
-          music.beatUntil = 0;
-        };
-      }, [isPlaying, meterState, music, reducedMotion, track.id]);
+        return () => cancelAnimationFrame(frame);
+      }, [isPlaying, meterState, reducedMotion, track.id]);
 
       useEffect(
         () => () => {
@@ -921,10 +638,9 @@ window.__ModuleLoader__.load({
         previousRef.current = {
           draft: draftLength,
           text: summary.turnText,
-          tool: summary.lastToolSeq,
           running: summary.running,
         };
-        // The first observation only sets a baseline: opening the tab must not
+        // The first observation only sets a baseline: mounting the player must not
         // replay music from typing or output that happened before it existed.
         if (previous === null) return;
         if (mode === 'off' || pausedByUser) {
@@ -938,11 +654,7 @@ window.__ModuleLoader__.load({
           runModeRef.current = false;
           typingActiveRef.current = false;
           armedRef.current = false;
-          // Let the last command finish typing, with a timer even if the tab closes.
-          if (playingRef.current || idleTimerRef.current !== null) {
-            if (music.typingPending) kick();
-            else stop();
-          }
+          if (playingRef.current || idleTimerRef.current !== null) stop();
           return;
         }
         if (summary.running && !previous.running) {
@@ -953,9 +665,7 @@ window.__ModuleLoader__.load({
         }
 
         const outChars = Number(config.outChars) || 0;
-        // A streamed command line starts continuous playback for the rest of
-        // the turn; the model's response counts too (`outChars: 0` means its
-        // first streamed character).
+        // Tool activity or enough response text keeps music playing through the turn.
         const textStreamed = summary.turnText > 0 && (outChars <= 0 || summary.turnText >= outChars);
         if (summary.running && (summary.sawTool || textStreamed)) runModeRef.current = true;
         if (summary.running && runModeRef.current) {
@@ -977,14 +687,6 @@ window.__ModuleLoader__.load({
           kick();
         }
       }, [cancelIdle, config, draftLength, kick, mode, pausedByUser, play, stop, summary]);
-
-      useEffect(() => {
-        music.typeCps = Number(config?.typeCps) || 30;
-        music.onTyping = () => {
-          if (!runModeRef.current && mode !== 'off' && config !== null) kick();
-        };
-        return () => { music.onTyping = null; };
-      }, [config, kick, mode, music]);
 
       const toggle = () => {
         const next = mode === 'off' ? 'auto' : 'off';
@@ -1164,156 +866,10 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function YouthView(props) {
-      const source = props.source || EMPTY_SOURCE;
-      const t = typeof props.t === 'function' ? props.t : (key) => key;
-      const window_ = useEventWindow(source);
-      const entries = window_.entries || [];
-      const summary = useMemo(() => summarize(entries), [window_]);
-      const calls = useMemo(() => buildCalls(entries), [window_]);
-      // Rendering every loaded call would grow without bound on long sessions.
-      const visibleCalls = calls.length > 300 ? calls.slice(-300) : calls;
-      const streaming = useMemo(() => buildStreaming(entries), [window_]);
-      const streamingLength = useMemo(() => streaming.reduce((length, call) => length + call.args.length, 0), [streaming]);
-      const promptPath = useMemo(() => shortPath(props.cwd), [props.cwd]);
-
-      const music = props.music;
-      const scrollRef = useRef(null);
-      // Display-only typewriter: revealed character counts per call id.
-      const revealRef = useRef(new Map());
-      const totalsRef = useRef(new Map());
-      const tickerRef = useRef(null);
-      const baselineRef = useRef(false);
-      const [revealTick, bump] = useState(0);
-      const reducedMotion = useReducedMotion();
-
-      useEffect(() => () => {
-        clearInterval(tickerRef.current);
-        tickerRef.current = null;
-        music.typingPending = false;
-      }, [music]);
-
-      useEffect(() => {
-        const reveal = revealRef.current;
-        let pending = false;
-        for (const [id, length] of totalsRef.current) {
-          if ((reveal.get(id) ?? length) < length) {
-            pending = true;
-            break;
-          }
-        }
-        if (!pending) {
-          if (tickerRef.current !== null) {
-            clearInterval(tickerRef.current);
-            tickerRef.current = null;
-          }
-          return;
-        }
-        if (tickerRef.current !== null) return;
-        let credit = 0;
-        tickerRef.current = setInterval(() => {
-          const step = typewriterStep(music.typeCps, credit, performance.now() < music.beatUntil);
-          credit = step.credit;
-          if (step.count === 0) return;
-          if (advanceReveal(revealRef.current, totalsRef.current, step.count)) {
-            bump((value) => value + 1);
-            music.onTyping?.();
-          } else {
-            clearInterval(tickerRef.current);
-            tickerRef.current = null;
-          }
-        }, TYPE_TICK_MS);
-      }, [revealTick, window_, calls.length, streaming.length]);
-
-      // Follow the log on every event: the panel itself when it scrolls,
-      // otherwise the conversation scrollport the panel sits in.
-      useEffect(() => {
-        const element = scrollRef.current;
-        if (element === null) return;
-        const follow = () => {
-          element.scrollTop = element.scrollHeight;
-          const outer = element.closest('[data-conversation-scroll]');
-          if (outer !== null) outer.scrollTop = outer.scrollHeight;
-        };
-        follow();
-        const frame = requestAnimationFrame(follow);
-        return () => cancelAnimationFrame(frame);
-      }, [window_, calls.length, streaming.length, streamingLength, summary.running, revealTick]);
-
-      const reveal = revealRef.current;
-      const totals = new Map();
-      // The first non-empty snapshot is history: show it whole. Only rows that
-      // appear after that baseline get the typewriter.
-      const hasRows = visibleCalls.length + streaming.length > 0;
-      const animate = baselineRef.current && !reducedMotion;
-      const revealed = (id, text) => {
-        if (reducedMotion || !reveal.has(id)) reveal.set(id, animate ? 0 : text.length);
-        const shown = Math.min(reveal.get(id), text.length);
-        totals.set(id, text.length);
-        return shown;
-      };
-      let typingPending = false;
-      const renderedCalls = visibleCalls.map((call) => {
-        const text = compactCommand(call.command);
-        const shown = revealed(call.id, text);
-        if (shown < text.length) typingPending = true;
-        return h(CmdRow, {
-          key: `${call.id}:${call.seq}`,
-          call,
-          running: summary.running,
-          t,
-          promptPath,
-          shownText: text.slice(0, shown),
-          typing: shown < text.length,
-        });
-      });
-      const renderedStreaming = streaming.map((call) => {
-        const text = compactCommand(partialCommand(call.args));
-        const shown = revealed(call.id, text);
-        if (shown < text.length) typingPending = true;
-        return h(StreamingRow, { key: `stream:${call.id}`, call, t, promptPath, shownText: text.slice(0, shown) });
-      });
-      music.typingPending = typingPending;
-      totalsRef.current = totals;
-      if (hasRows) baselineRef.current = true;
-      for (const id of reveal.keys()) if (!totals.has(id)) reveal.delete(id);
-
-      return h(
-        'div',
-        { className: 'ym-root' },
-        h('style', null, CSS),
-        h(
-          'div',
-          { className: 'ym-scroll', ref: scrollRef },
-          renderedCalls,
-          renderedStreaming,
-          calls.length === 0 && streaming.length === 0
-            ? h(
-                'div',
-                { className: 'ym-line idle' },
-                h('span', { className: 'ym-time' }, '[--:--:--]'),
-                h('span', { className: 'ym-path', title: promptPath }, promptPath),
-                h('span', { className: 'ym-dollar' }, '$'),
-                h('span', { className: 'ym-cmd' }, h('span', { className: 'ym-cursor' })),
-              )
-            : summary.running && streaming.length === 0
-              ? h(
-                  'div',
-                  { className: 'ym-line idle' },
-                  h('span', { className: 'ym-time' }, `[${formatClock(Date.now())}]`),
-                  h('span', { className: 'ym-path', title: promptPath }, promptPath),
-                  h('span', { className: 'ym-dollar' }, '$'),
-                  h('span', { className: 'ym-cmd' }, h('span', { className: 'ym-cursor' })),
-                )
-              : null,
-        ),
-      );
-    }
-
     return {
       inject: ['slots', 'sessions', 'locale'],
       // Exposed for the offline smoke test; the Loader ignores extra fields.
-      __test: { commandOf, partialCommand, summarize, buildCalls, buildStreaming, advanceReveal, typewriterStep, detectBeat, updateMeterBand, spectrumTarget, nextTrack },
+      __test: { summarize, updateMeterBand, spectrumTarget, nextTrack },
       apply(ctx) {
         ctx.effect(() => () => {
           bgm.audio?.pause();
@@ -1321,40 +877,17 @@ window.__ModuleLoader__.load({
           Object.assign(bgm, { audio: null, graph: null, loaded: false, trackName: '', trackId: null, pausedByUser: false });
         }, 'youth-mode: BGM cleanup');
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'youth-mode: dictionaries');
-        const musicBySource = new WeakMap();
-        const sessionProps = (sessionId) => {
-          const source = ctx.sessions.binding(sessionId)?.eventSource ?? EMPTY_SOURCE;
-          let music = musicBySource.get(source);
-          if (music === undefined) {
-            music = { beatUntil: 0, typeCps: 30, typingPending: false, onTyping: null };
-            musicBySource.set(source, music);
-          }
-          return { source, music, t: (key) => ctx.locale.bind(NS)(key) };
-        };
         ctx.slots.inject('conversation.input.dock', () =>
           ctx.slots.register({
             name: 'conversation.input.dock',
             id: 'youth-mode-music',
             order: -10,
             locale: NS,
-            inject: sessionProps,
+            inject: (sessionId) => ({
+              source: ctx.sessions.binding(sessionId)?.eventSource ?? EMPTY_SOURCE,
+              t: (key) => ctx.locale.bind(NS)(key),
+            }),
           }, MusicDock),
-        );
-        ctx.slots.inject('conversation.view', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.view',
-              id: 'youth-mode',
-              order: 10,
-              locale: NS,
-              label: () => ctx.locale.bind(NS)('view.label'),
-              inject: (sessionId) => {
-                const row = ctx.sessions.list?.getSnapshot?.().byId?.[sessionId];
-                return { ...sessionProps(sessionId), cwd: row?.cwd };
-              },
-            },
-            YouthView,
-          ),
         );
       },
     };

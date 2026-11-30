@@ -1,6 +1,6 @@
 # 青春模式 · DSH Youth Mode
 
-`@ohmynpm/dsh-youth-mode` 为 DSH 会话添加「青春模式」视图，集中显示工具调用和命令行。播放器使用你自己的音乐，频谱随音乐实时变化，打字机会跟随低频节拍。
+`@ohmynpm/dsh-youth-mode` 在 DSH 对话输入框上方播放本机音乐。播放器带实时频谱，也可以在你输入或 DSH 工作时自动播放。
 
 [English](https://github.com/Of-qinhai/dsh-youth-mode/blob/main/README.md) · [npm](https://www.npmjs.com/package/@ohmynpm/dsh-youth-mode)
 
@@ -9,7 +9,7 @@
 ## 快速开始
 
 1. 在 DSH 桌面端或 Web 界面打开 **Plugins → Add plugin**，输入 `@ohmynpm/dsh-youth-mode`。
-2. 点击 **Install → Enable now** 后打开会话。播放器在输入框上方，有任务面板时排在它上面。顶部的 **青春模式** 标签页可以打开命令日志。
+2. 点击 **Install → Enable now** 后打开会话。播放器在输入框上方，有任务面板时排在它上面。
 3. 点播放器上的 **选择曲目** 或当前曲名，打开歌单。点播放按钮左边的**文件夹图标**，把音乐放进打开的目录。
 4. 切回 DSH 或等约 10 秒。曲目出现后，点击曲名或播放按钮试听。音量滑杆在歌单底部，设置会保存在当前浏览器里。
 
@@ -19,10 +19,6 @@
 
 ## 功能
 
-- **青春模式 TAB**：在原来的对话旁边新增一个视图，默认仍停在普通对话。
-- **只显示命令**：`[时间] ~/路径 $ 命令` 的终端 transcript；多行/超长命令压成首行 + `(+N 行)`。
-- **打字机**：命令按 `typeCps` 逐字显示，检测到明显的低频鼓点时短暂加速。开启系统「减少动态效果」后直接显示完整命令。
-- **自动滚动**：新命令和流式参数出现时始终贴底。
 - **BGM**：
   - 自动读取歌单。首次进入且 BGM 开启时，从列表第一首开始播放；
   - 点播放器上的曲名打开歌单，可播放、暂停、按列表顺序切到下一首，或开关 BGM；
@@ -64,7 +60,6 @@
 | `idleMs` | `1500` | 停止打字多久后开始淡出 |
 | `fadeInMs` | `10000` | 渐入时长（最低按 10 秒执行） |
 | `fadeOutMs` | `10000` | 渐出时长 |
-| `typeCps` | `30` | 打字机速度（字符/秒） |
 | `mode` | `auto` | 首次运行的默认模式；之后由界面上的 `♪` 记忆 |
 
 ### 常见问题
@@ -77,7 +72,6 @@
 
 | 操作 | 行为 |
 | --- | --- |
-| 切到「青春模式」TAB | 显示终端日志（历史命令直接完整显示，不回放打字） |
 | 长输入后发送 | BGM 立刻开始，贯穿本轮 |
 | 播放器上的曲名 | 打开歌单，点击曲名直接播放 |
 | 歌单顶部 | 在系统文件管理器中打开音乐目录，播放／暂停，按顺序切到下一首，或开关 BGM |
@@ -89,16 +83,14 @@
   - `/api/youth-mode-bgm?config=1` 返回曲目的序号、稳定标识、文件名及播放配置。
   - `/api/youth-mode-bgm?key=…` 返回音频文件。目录重新排序时，标识仍指向同一首曲目。
   - 向 `/api/youth-mode-bgm/open-folder` 发送 POST 请求会在 DSH 宿主机器上打开插件的音乐目录。
-- **Client 半**（[client.js](../client.js)）通过 `conversation.view` 插槽注册 TAB，直接折叠会话事件窗口（`tool/call` / `tool/result` / `assistant/live-chunk`），不订阅模型、不写会话日志。
-- BGM 是浏览器 `<audio>`，音量用定时器做淡入淡出；歌曲元素在插件实例内复用，切 TAB 不会重新选歌。
+- **Client 半**（[client.js](../client.js)）通过 `conversation.input.dock` 插槽挂载播放器，根据会话活动开始播放，回合结束时淡出。
+- BGM 通过浏览器 `<audio>` 播放，音量用定时器做淡入淡出。
 
 ## 已知限制
 
 - 音频路由不支持 Range：切歌/首次加载会整首下载，慢的时候有一小段静音，之后才渐入。
 - 如果浏览器拦截自动播放，点击或按键后会重试首播。
-- 多行命令只显示首行摘要，不显示完整 heredoc。
-- 历史命令在打开 TAB 时直接完整显示，不做打字回放。
-- 依赖 DSH 客户端内部接口（`session.eventSource`、`conversation.view` 插槽、`/api` 精确路由），DSH 升级后可能需要跟随调整。
+- 依赖 DSH 客户端内部接口（`session.eventSource`、`conversation.input.dock` 插槽、`/api` 精确路由），DSH 升级后可能需要跟随调整。
 
 ## 发布
 
@@ -120,7 +112,7 @@ git clone https://github.com/Of-qinhai/dsh-youth-mode.git
 node test/smoke.mjs
 ```
 
-离线冒烟测试覆盖：Host 路由返回音频字节、配置脱敏、事件折叠、流式命令拼接、打字机推进。
+离线冒烟测试覆盖音频路由、配置脱敏、播放触发、插槽注册和频谱响应。
 
 ## 目录
 
@@ -129,7 +121,7 @@ node test/smoke.mjs
 ├── package.json         # bundle 清单（dsh.bundle.patch + dsh.client）
 ├── cordis.patch.yml     # 插件行与默认配置
 ├── index.js             # Host 半：/api/youth-mode-bgm
-├── client.js            # Client 半：TAB、终端视图、BGM
+├── client.js            # Client 半：输入区插槽与播放器
 ├── icon.svg
 ├── locale/              # 插件管理器展示文案
 ├── audio/               # 本地音乐目录

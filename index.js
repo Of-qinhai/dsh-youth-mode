@@ -30,7 +30,7 @@ const MEDIA_TYPES = new Map([
   ['.flac', 'audio/flac'],
 ]);
 
-const DEFAULTS = { inChars: 24, outChars: 0, volume: 0.45, idleMs: 1500, fadeInMs: 10000, fadeOutMs: 10000, typeCps: 30 };
+const DEFAULTS = { inChars: 24, outChars: 0, volume: 0.45, idleMs: 1500, fadeInMs: 10000, fadeOutMs: 10000 };
 
 function clampNumber(value, fallback, min, max) {
   const number = Number(value);
@@ -46,7 +46,6 @@ function normalizedConfig(config) {
     idleMs: clampNumber(config?.idleMs, DEFAULTS.idleMs, 300, 60000),
     fadeInMs: clampNumber(config?.fadeInMs, DEFAULTS.fadeInMs, 0, 60000),
     fadeOutMs: clampNumber(config?.fadeOutMs, DEFAULTS.fadeOutMs, 0, 60000),
-    typeCps: clampNumber(config?.typeCps, DEFAULTS.typeCps, 1, 1000),
     mode: config?.mode === 'off' ? 'off' : 'auto',
     entries: Array.isArray(config?.tracks)
       ? config.tracks.filter((entry) => typeof entry === 'string' && entry.length > 0)
@@ -113,7 +112,6 @@ export function apply(ctx, config) {
               idleMs: list.idleMs,
               fadeInMs: list.fadeInMs,
               fadeOutMs: list.fadeOutMs,
-              typeCps: list.typeCps,
               mode: list.mode,
               tracks: list.tracks.map(({ id, key, name }) => ({ id, key, name })),
             };

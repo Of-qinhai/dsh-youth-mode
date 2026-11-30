@@ -1,12 +1,12 @@
 {
   "name": "@local/youth-mode",
-  "version": "1.0.11",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "test": "node test/smoke.mjs",
     "pack:release": "node scripts/pack-release.mjs"
   },
-  "description": "Youth mode: a terminal-style conversation tab that logs tool calls, with local BGM driven by input/output length.",
+  "description": "A local music player with a live spectrum and activity-driven playback for DSH conversations.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -45,8 +45,8 @@
   "keywords": [
     "dsh",
     "dsh-plugin",
-    "terminal",
+    "music",
     "bgm",
-    "typewriter"
+    "spectrum"
   ]
 }

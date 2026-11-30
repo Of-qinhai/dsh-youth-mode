@@ -163,7 +163,7 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { commandOf, partialCommand, summarize, buildCalls, buildStreaming, advanceReveal, typewriterStep, detectBeat, updateMeterBand, spectrumTarget, nextTrack } = client.__test;
+const { summarize, updateMeterBand, spectrumTarget, nextTrack } = client.__test;
 const playlist = [{ id: 0, key: 'first' }, { id: 1, key: 'second' }];
 assert.equal(nextTrack([], null), undefined);
 assert.equal(nextTrack(playlist, null), playlist[0]);
@@ -197,102 +197,23 @@ for (let beat = 0; beat < 8; beat += 1) {
   assert.ok(bassBand.level <= 4, 'the bar drops before the next kick');
 }
 
-let credit = 0;
-let typed = 0;
-for (let tick = 0; tick < 25; tick += 1) {
-  const step = typewriterStep(30, credit, false);
-  credit = step.credit;
-  typed += step.count;
-}
-assert.equal(typed, 30, 'quiet typing keeps its configured average speed');
-const pulse = { average: 0.001, previous: 0.001, until: -Infinity };
-detectBeat(pulse, 0.001, 0, 16);
-assert.equal(pulse.until, -Infinity, 'steady bass does not count as a beat');
-detectBeat(pulse, 0.005, 16, 16);
-assert.equal(pulse.until, 126, 'a bass transient starts a short pulse');
-assert.equal(typewriterStep(30, 0, true).count, 2, 'beats accelerate the reveal');
-detectBeat(pulse, 0.02, 32, 16);
-assert.equal(pulse.until, 126, 'nearby spikes do not retrigger the pulse');
-assert.equal(partialCommand('{"command":"npm test"}'), 'npm test');
-assert.equal(partialCommand('{"command":"npm te'), 'npm te');
-assert.equal(partialCommand('{"timeoutMs":10}'), '{"timeoutMs":10}');
+const turnStart = { type: 'event', event: { type: 'turn/start' } };
+const turnEnd = { type: 'event', event: { type: 'turn/end' } };
+const liveText = { type: 'transient', event: { type: 'assistant/live-chunk', data: { chunk: { type: 'text-delta', text: 'hello' } } } };
+const liveTool = { type: 'transient', event: { type: 'assistant/live-chunk', data: { chunk: { type: 'tool-call-delta' } } } };
+const toolCall = { type: 'event', event: { type: 'tool/call' } };
+assert.deepEqual(summarize([turnStart, liveText]), { running: true, turnText: 5, sawTool: false });
+assert.deepEqual(summarize([turnStart, liveTool]), { running: true, turnText: 0, sawTool: true });
+assert.deepEqual(summarize([turnStart, toolCall, turnEnd]), { running: false, turnText: 0, sawTool: true });
+assert.deepEqual(summarize([turnStart, toolCall, liveText, turnEnd, turnStart]), { running: true, turnText: 0, sawTool: false });
 
-const reveal = new Map([['a', 0]]);
-const totals = new Map([['a', 5]]);
-assert.equal(advanceReveal(reveal, totals, 2), true);
-assert.equal(reveal.get('a'), 2);
-assert.equal(advanceReveal(reveal, totals, 2), true);
-assert.equal(reveal.get('a'), 4);
-assert.equal(advanceReveal(reveal, totals, 2), true);
-assert.equal(reveal.get('a'), 5);
-assert.equal(advanceReveal(reveal, totals, 2), false, 'finished rows do not keep the ticker alive');
-
-const streamEntries = [
-  { type: 'event', event: { type: 'turn/start', seq: 1, time: 1, data: {} } },
-  { type: 'transient', event: { type: 'assistant/live-chunk', seq: 1.5, time: 2, data: { chunk: { type: 'tool-call-delta', id: 'x1', name: 'bash', argumentsDelta: '{"command":"ls' } } } },
-  { type: 'transient', event: { type: 'assistant/live-chunk', seq: 1.6, time: 3, data: { chunk: { type: 'tool-call-delta', id: 'x1', argumentsDelta: ' -la"}' } } } },
-];
-const streamed = buildStreaming(streamEntries);
-assert.equal(streamed.length, 1, 'streams one pending command');
-assert.equal(streamed[0].name, 'bash');
-assert.equal(partialCommand(streamed[0].args), 'ls -la');
-assert.equal(buildStreaming(streamEntries.concat([
-  { type: 'event', event: { type: 'tool/call', seq: 2, time: 4, data: { callId: 'x1', name: 'bash', arguments: '{"command":"ls -la"}' } } },
-])).length, 0, 'durable tool call settles the streaming row');
-assert.equal(commandOf('{"command":"npm test"}'), 'npm test');
-assert.equal(commandOf('{"command":"ls","timeoutMs":10}'), 'ls');
-assert.equal(commandOf('plain text'), 'plain text');
-assert.equal(commandOf(''), '');
-
-const entries = [
-  { type: 'event', event: { type: 'turn/start', seq: 1, time: 1000, data: {} } },
-  { type: 'event', event: { type: 'tool/call', seq: 2, time: 1100, data: { callId: 'c1', name: 'bash', arguments: '{"command":"npm test"}' } } },
-  { type: 'transient', event: { type: 'assistant/live-chunk', seq: 2.5, time: 1200, data: { chunk: { type: 'text-delta', text: 'hello' } } } },
-  { type: 'event', event: { type: 'tool/result', seq: 3, time: 1600, data: { message: { source: { callId: 'c1' }, content: [], isError: false } } } },
-];
-const summary = summarize(entries);
-assert.equal(summary.running, true, 'turn/start opens a run');
-assert.equal(summary.turnText, 5);
-assert.equal(summary.lastToolSeq, 2);
-assert.equal(summary.sawTool, true, 'a tool call marks the command line as streamed');
-
-const noTool = summarize([
-  { type: 'event', event: { type: 'turn/start', seq: 1, time: 1000, data: {} } },
-  { type: 'transient', event: { type: 'assistant/live-chunk', seq: 1.5, time: 1100, data: { chunk: { type: 'text-delta', text: 'hi' } } } },
-]);
-assert.equal(noTool.sawTool, false);
-assert.equal(noTool.running, true);
-
-const calls = buildCalls(entries);
-assert.equal(calls.length, 1);
-assert.equal(calls[0].command, 'npm test');
-assert.equal(calls[0].result.isError, false);
-assert.equal(calls[0].result.time, 1600);
-
-const failed = buildCalls(entries.slice(0, 3).concat([
-  { type: 'event', event: { type: 'tool/result', seq: 3, time: 1600, data: { message: { source: { callId: 'c1' }, content: [], isError: true } } } },
-]));
-assert.equal(failed[0].result.isError, true);
-
-assert.equal(slotRegistrations.length, 2, 'registers a composer dock and a View tab');
-const [dock, { options, component }] = slotRegistrations;
+assert.equal(slotRegistrations.length, 1, 'registers only the music dock');
+const [dock] = slotRegistrations;
 assert.equal(dock.options.name, 'conversation.input.dock');
 assert.ok(dock.options.order < 0, 'music sits above the built-in task dock');
-assert.equal(dock.options.inject('session').music, options.inject('session').music);
-assert.equal(options.name, 'conversation.view');
-assert.equal(options.id, 'youth-mode');
-assert.equal(typeof options.label, 'function');
-assert.equal(options.label(), 'view.label', 'label resolves through the dictionary key');
-assert.equal(typeof component, 'function');
+assert.equal(dock.options.inject('session').source, clientSource);
 
 // Render once with stub hooks: a component that throws blanks the slot entry.
-assert.ok(client.__test, 'test hooks survive the factory');
-const rendered = component({
-  ...options.inject('session'),
-  source: { getSnapshot: () => ({ entries }), subscribe: () => () => {} },
-});
-assert.ok(rendered, 'view renders');
-
 function collect(node, output) {
   if (node === null || node === undefined || typeof node !== 'object') return;
   if (Array.isArray(node)) {
@@ -306,9 +227,6 @@ function collect(node, output) {
   output.push(node);
   collect(node.children, output);
 }
-const nodes = [];
-collect(rendered, nodes);
-assert.ok(!nodes.some((node) => node.props.className === 'ym-foot'), 'the log tab does not mount a second player');
 const dockNodes = [];
 collect(dock.component({ ...dock.options.inject('session'), useInput: () => ({ draft: 'x'.repeat(30) }) }), dockNodes);
 const player = dockNodes.find((node) => node.props.className === 'ym-player');
@@ -318,12 +236,5 @@ const slider = dockNodes.find((node) => node.type === 'input' && node.props.type
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
 assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
-const row = nodes.find((node) => node.props && node.props.call && typeof node.type === 'function');
-assert.ok(row, 'renders a tool-call row');
-const rowNodes = [];
-collect(row.type(row.props), rowNodes);
-const texts = rowNodes.flatMap((node) => (Array.isArray(node.children) ? node.children : [node.children])).filter((value) => typeof value === 'string');
-assert.ok(texts.includes('npm test'), 'shows the command line');
-assert.ok(texts.includes('$'), 'renders a shell prompt');
 
 console.log('smoke: ok');
