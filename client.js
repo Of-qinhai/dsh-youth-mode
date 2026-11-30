@@ -38,6 +38,10 @@ window.__ModuleLoader__.load({
       'view.label': '青春模式',
       'bar.title': 'youth://cmd',
       'bgm.progress': '歌曲播放进度',
+      'bgm.standby': '待机',
+      'bgm.paused': '已暂停',
+      'bgm.off': 'BGM 已关闭',
+      'bgm.muted': '已静音',
       empty: '等待工具调用……',
       'bgm.choose': '选择曲目',
       'bgm.toggle': '切换 BGM 自动播放',
@@ -60,6 +64,10 @@ window.__ModuleLoader__.load({
       'view.label': 'Youth mode',
       'bar.title': 'youth://cmd',
       'bgm.progress': 'Track playback progress',
+      'bgm.standby': 'Standby',
+      'bgm.paused': 'Paused',
+      'bgm.off': 'BGM off',
+      'bgm.muted': 'Muted',
       empty: 'waiting for tool calls…',
       'bgm.choose': 'Choose a track',
       'bgm.toggle': 'Toggle automatic BGM',
@@ -101,9 +109,12 @@ window.__ModuleLoader__.load({
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,28%);align-items:center;gap:12px;padding:8px 10px;border:1px solid #33444e;border-radius:10px;background:linear-gradient(180deg,#182329,#10191e);font-size:11px}
 .ym-meter{position:relative;min-inline-size:0}
 .ym-spectrum{box-sizing:border-box;display:block;inline-size:100%;block-size:72px;min-inline-size:0;padding:6px 10px;border:1px solid #304148;border-radius:4px;background:linear-gradient(180deg,#0c161a,#091014);contain:paint}
-.ym-meter[data-standby]::after{content:"";position:absolute;inset:0;border:1px solid #53c4aa;border-radius:4px;background:radial-gradient(ellipse at 18% 100%,#46bfa824,transparent 64%);opacity:.28;pointer-events:none}
-@media (prefers-reduced-motion:no-preference){.ym-meter[data-standby]::after{animation:ym-standby 4.8s ease-in-out}}
-@keyframes ym-standby{0%,100%{opacity:.28}50%{opacity:.82}}
+.ym-meter-state{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.ym-meter-badge{display:flex;align-items:center;gap:9px;padding:5px 10px;border:1px solid #3e555c;border-radius:4px;background:#0b161c;color:#b7cbd2;font-size:12px;font-weight:600;line-height:1.3}
+.ym-meter[data-standby] .ym-meter-badge{border-color:#478779;color:#acf4dc}
+.ym-meter[data-standby] .ym-meter-badge::before{content:"";inline-size:8px;block-size:8px;border-radius:50%;background:#82efc3;box-shadow:0 0 10px #60e4ad88}
+@media (prefers-reduced-motion:no-preference){.ym-meter[data-standby] .ym-meter-badge::before{animation:ym-standby 4.8s ease-in-out}}
+@keyframes ym-standby{0%,100%{opacity:1}50%{opacity:.4}}
 .ym-transport{position:relative;display:flex;align-items:center;min-inline-size:0}
 .ym-track-progress{position:absolute;inset:1px;inline-size:calc(100% - 2px);block-size:calc(100% - 2px);appearance:none;border:0 solid;border-radius:3px;overflow:clip;background:transparent;pointer-events:none;--ym-progress-fill:repeating-linear-gradient(90deg,transparent 0 7px,#09141855 7px 8px),linear-gradient(90deg,#327a6d40,#73efbe38)}
 .ym-track-progress::-webkit-progress-bar{background:transparent}
@@ -961,7 +972,11 @@ window.__ModuleLoader__.load({
       const tracks = config?.tracks ?? [];
       const selected = tracks.find((song) => (song.key ?? song.id) === track.id) ?? tracks[0];
       const isPlaying = mode !== 'off' && active && !pausedByUser;
-      const standby = mode === 'auto' && !active && !pausedByUser && tracks.length > 0;
+      let meterState;
+      if (mode === 'off') meterState = 'off';
+      else if (pausedByUser) meterState = 'paused';
+      else if (isPlaying && volume === 0) meterState = 'muted';
+      else if (!active && tracks.length > 0) meterState = 'standby';
       const selectedId = isPlaying ? track.id : (selected?.key ?? selected?.id);
       const trackName = isPlaying ? track.name : selected?.name ?? track.name;
       const trackLabel = trackName ? trackTitle(trackName) : t('bgm.choose');
@@ -1114,8 +1129,11 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ym-foot' },
-          h('div', { className: 'ym-meter', 'data-standby': standby ? '' : undefined, 'aria-hidden': true },
-            h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112 }),
+          h('div', { className: 'ym-meter', 'data-standby': meterState === 'standby' ? '' : undefined },
+            h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
+            meterState && h('div', { className: 'ym-meter-state' },
+              h('span', { className: 'ym-meter-badge' }, t(`bgm.${meterState}`)),
+            ),
           ),
           h(
             'div',
