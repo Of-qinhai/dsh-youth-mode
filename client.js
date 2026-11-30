@@ -99,7 +99,11 @@ window.__ModuleLoader__.load({
 .ym-cursor{display:inline-block;width:7px;height:12px;margin-left:3px;background:var(--ym-accent);box-shadow:0 0 8px #8ff8be70;vertical-align:-1px;animation:ym-blink 1.1s steps(2,start) infinite}
 .ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;min-inline-size:0;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,28%);align-items:center;gap:12px;padding:8px 10px;border:1px solid #33444e;border-radius:10px;background:linear-gradient(180deg,#182329,#10191e);font-size:11px}
+.ym-meter{position:relative;min-inline-size:0}
 .ym-spectrum{box-sizing:border-box;display:block;inline-size:100%;block-size:72px;min-inline-size:0;padding:6px 10px;border:1px solid #304148;border-radius:4px;background:linear-gradient(180deg,#0c161a,#091014);contain:paint}
+.ym-meter[data-standby]::after{content:"";position:absolute;inset:0;border:1px solid #53c4aa;border-radius:4px;background:radial-gradient(ellipse at 18% 100%,#46bfa824,transparent 64%);opacity:.28;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.ym-meter[data-standby]::after{animation:ym-standby 4.8s ease-in-out}}
+@keyframes ym-standby{0%,100%{opacity:.28}50%{opacity:.82}}
 .ym-transport{position:relative;display:flex;align-items:center;min-inline-size:0}
 .ym-track-progress{position:absolute;inset:1px;inline-size:calc(100% - 2px);block-size:calc(100% - 2px);appearance:none;border:0 solid;border-radius:3px;overflow:clip;background:transparent;pointer-events:none;--ym-progress-fill:repeating-linear-gradient(90deg,transparent 0 7px,#09141855 7px 8px),linear-gradient(90deg,#327a6d40,#73efbe38)}
 .ym-track-progress::-webkit-progress-bar{background:transparent}
@@ -957,6 +961,7 @@ window.__ModuleLoader__.load({
       const tracks = config?.tracks ?? [];
       const selected = tracks.find((song) => (song.key ?? song.id) === track.id) ?? tracks[0];
       const isPlaying = mode !== 'off' && active && !pausedByUser;
+      const standby = mode === 'auto' && !active && !pausedByUser && tracks.length > 0;
       const selectedId = isPlaying ? track.id : (selected?.key ?? selected?.id);
       const trackName = isPlaying ? track.name : selected?.name ?? track.name;
       const trackLabel = trackName ? trackTitle(trackName) : t('bgm.choose');
@@ -1109,7 +1114,9 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ym-foot' },
-          h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
+          h('div', { className: 'ym-meter', 'data-standby': standby ? '' : undefined, 'aria-hidden': true },
+            h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112 }),
+          ),
           h(
             'div',
             { className: 'ym-transport' },
