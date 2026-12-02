@@ -144,7 +144,10 @@ window.__ModuleLoader__.load({
 .ym-playlist-fallback>.ym-playlist-panel{position:absolute;inset-block-end:calc(100% + 8px);inset-inline-end:0;max-inline-size:min(360px,65vw);max-block-size:40dvh;z-index:1}
 @container ym-music (min-width:510px){.ym-foot{grid-template-columns:minmax(0,1fr) minmax(198px,39%);gap:9px}.ym-spectrum{block-size:64px}.ym-track-name{font-size:14px}}
 @container ym-music (max-width:240px){.ym-track{gap:8px;padding-inline:8px}.ym-track-meta{column-gap:5px}.ym-track-time{margin-inline-start:0}}
-@media (max-width:420px){.ym-playlist-fallback>.ym-playlist-panel{max-inline-size:calc(100vw - 24px)}}
+@container ym-music (max-width:509px){
+  .ym-playlist-fallback>.ym-playlist-panel{max-inline-size:max(0px,calc(100cqi - 16px))}
+  .ym-playlist-fallback .ym-playlist-head,.ym-playlist-fallback .ym-player{flex-wrap:wrap}
+}
 @media (pointer:coarse){.ym-player button,.ym-binary-toggle{min-block-size:40px;min-inline-size:40px}}
 `;
 
