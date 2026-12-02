@@ -21,7 +21,7 @@ You can also ask DSH to install and enable `@ohmynpm/dsh-youth-mode`. To install
   - Click the track name to open the playlist. **Auto** is the first control in its header. It starts playback when typing reaches `inChars`, when a response reaches `outChars`, or when a tool starts. After a turn or a pause in typing, playback fades out.
   - Play, pause, or choose a track to take manual control. Use the play button in the spectrum to resume from the same position.
   - Click **Auto** to return to conversation-driven playback. During an idle conversation, the player fades out and waits for activity.
-- **Music bar**: a 28-column spectrum and a translucent playback meter behind the track name. The bottom rows breathe in cyan during standby and ice blue when paused. During audible playback the columns follow the audio.
+- **Music bar**: a 28-column spectrum and a translucent playback meter behind the track name. The track card shows Auto or Manual mode plus elapsed and total time once the audio loads. The bottom rows breathe in cyan during standby and ice blue when paused. During audible playback the columns follow the audio.
 - **Binary background**: translucent digits pass behind the spectrum, growing and fading as they approach the upper and lower edges. Use **01** next to the playlist volume to turn the background off. The browser remembers the choice. Reduced motion keeps the digits and breathing lights still.
 
 ## Music and configuration

@@ -163,7 +163,11 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintBinary, nextTrack } = client.__test;
+const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintBinary, formatTrackTime, nextTrack } = client.__test;
+assert.equal(formatTrackTime(0), '0:00');
+assert.equal(formatTrackTime(57.99), '0:57');
+assert.equal(formatTrackTime(274), '4:34');
+assert.equal(formatTrackTime(3605), '1:00:05');
 const playlist = [{ id: 0, key: 'first' }, { id: 1, key: 'second' }];
 assert.equal(nextTrack([], null), undefined);
 assert.equal(nextTrack(playlist, null), playlist[0]);
@@ -279,6 +283,12 @@ assert.equal(player.children[0].children[0], 'Auto');
 assert.equal(player.children[0].props['aria-pressed'], true);
 assert.equal(player.children[1].props['aria-label'], 'bgm.openFolder');
 assert.equal(player.children[2].props.className, 'ym-playback');
+const trackTrigger = dockNodes.find((node) => node.props.className === 'ym-track');
+const mode = dockNodes.find((node) => node.props.className === 'ym-track-mode');
+assert.equal(trackTrigger.props['aria-describedby'], mode.props.id);
+assert.equal(mode.children[0], 'Auto');
+assert.equal(dockNodes.find((node) => node.props.className === 'ym-track-time').props.hidden, true);
+assert.equal(dockNodes.find((node) => node.type === 'progress').props['aria-label'], 'bgm.progress');
 const slider = dockNodes.find((node) => node.type === 'input' && node.props.type === 'range');
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
@@ -304,6 +314,7 @@ try {
   const pausedNodes = [];
   collect(pausedDock.component(pausedDock.options.inject('session')), pausedNodes);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-auto').props['aria-pressed'], false);
+  assert.equal(pausedNodes.find((node) => node.props.className === 'ym-track-mode').children[0], 'bgm.manual');
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-binary-toggle').props['aria-pressed'], false);
   assert.equal(pausedNodes.some((node) => node.props.className === 'ym-binary'), false);
   const playButton = pausedNodes.find((node) => node.props.className === 'ym-meter-play');
