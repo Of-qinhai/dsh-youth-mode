@@ -72,7 +72,8 @@ window.__ModuleLoader__.load({
     };
 
     const CSS = `
-.ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;min-inline-size:0;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:system-ui,sans-serif;--ym-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* Match the built-in Tasks card on the same composer sizing axis. */
+.ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;--ym-dock-inset:var(--dsh-composer-dock-inset,8px);box-sizing:border-box;inline-size:max(0px,calc(100% - 2 * var(--dsh-composer-side-clearance,16px) - 4 * var(--ym-dock-inset)));max-inline-size:calc(var(--dsh-composer-card-max-width,852px) - 4 * var(--ym-dock-inset));min-inline-size:0;margin-inline:auto;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:system-ui,sans-serif;--ym-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;padding:7px;border:1px solid #304349;border-radius:12px;background:linear-gradient(160deg,#162529,#0e161a 72%);box-shadow:0 3px 9px #08141720,inset 0 1px #d6fffa0b;font-size:12px}
 .ym-meter{position:relative;min-inline-size:0;border-radius:7px;background:#0a1317}
 .ym-spectrum{position:relative;box-sizing:border-box;display:block;inline-size:100%;block-size:48px;min-inline-size:0;padding:6px 10px;border:1px solid #2b4247;border-radius:7px;background:none;contain:paint}
