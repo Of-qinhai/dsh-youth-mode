@@ -15,15 +15,13 @@
 
 You can also ask DSH to install and enable `@ohmynpm/dsh-youth-mode`. To install from GitHub or a `.tgz` archive, enter the repository URL or the archive’s absolute path in **Add plugin**. [GitHub repository](https://github.com/Of-qinhai/dsh-youth-mode)
 
-![Youth Mode in DSH with the playlist, playback controls, and volume slider open](https://raw.githubusercontent.com/Of-qinhai/dsh-youth-mode/main/docs/images/playlist.webp)
-
 ## Features
 
 - **BGM**:
-  - The playlist loads automatically. With BGM enabled, the first visit starts at the first track.
-  - Click the track name to open the playlist with play, pause, next track, and BGM controls. Next follows playlist order.
-  - Resume a manually paused track from the same position. With automatic BGM enabled, typing or model output can resume music that faded out after inactivity or the end of a turn.
-- **Music bar**: a 28-column spectrum and a translucent playback meter behind the track name. The bottom rows of the spectrum breathe in teal during standby and amber during manual pause. In reduced-motion mode those rows stay lit. Muting or turning off BGM shows the corresponding status, and during audible playback the columns follow the audio.
+  - Click the track name to open the playlist. **Auto** is the first control in its header. It starts playback when typing reaches `inChars`, when a response reaches `outChars`, or when a tool starts. After a turn or a pause in typing, playback fades out.
+  - Play, pause, or choose a track to take manual control. Use the play button in the spectrum to resume from the same position.
+  - Click **Auto** to return to conversation-driven playback. During an idle conversation, the player fades out and waits for activity.
+- **Music bar**: a 28-column spectrum and a translucent playback meter behind the track name. The bottom rows breathe in cyan during standby and ice blue when paused. In reduced-motion mode those rows stay lit. During audible playback the columns follow the audio.
 
 ## Music and configuration
 
@@ -60,21 +58,21 @@ See the [bundle configuration](https://github.com/Of-qinhai/dsh-youth-mode/blob/
 | `idleMs` | `1500` | Silence before fading out |
 | `fadeInMs` | `10000` | Fade-in duration (enforced minimum of 10 s) |
 | `fadeOutMs` | `10000` | Fade-out duration |
-| `mode` | `auto` | Default mode for the first run; the `♪` toggle remembers afterwards |
+| `mode` | `auto` | Default mode. `off` starts in manual mode. The browser remembers the selected mode. |
 
 ### Troubleshooting
 
 - **The playlist is empty.** Check the folder opened by the playlist button, or check the paths in `tracks`. Return to DSH and wait for the playlist to refresh.
-- **A track is listed but silent.** Press Play and check the BGM toggle and volume. Your browser may require an interaction before autoplay starts.
+- **A track is listed but silent.** Press Play and check the volume. Your browser may require an interaction before autoplay starts.
 - **Tracks disappeared after an update.** The plugin’s installation folder can change with each version. For music you want to keep across updates, store it in your own music folder and reference it through `tracks`.
 
 ## Usage
 
 | Action | Behaviour |
 | --- | --- |
-| Send after typing a long prompt | BGM starts immediately and runs through the turn |
+| Send a long prompt with Auto on | BGM plays through the turn, then fades out |
 | Track name in the music bar | Open the playlist and select a track to play. |
-| Top of the playlist | Open the music folder in the file manager, play or pause, skip to the next track in order, or toggle BGM. |
+| Top of the playlist | Open the music folder in the file manager, play or pause, skip to the next track in order, or change Auto mode. |
 | Bottom of the playlist | Adjust the volume. The browser remembers your setting. |
 
 ## How it works

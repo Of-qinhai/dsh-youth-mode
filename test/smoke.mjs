@@ -163,7 +163,7 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { summarize, updateMeterBand, spectrumTarget, nextTrack } = client.__test;
+const { summarize, playbackActivity, updateMeterBand, spectrumTarget, nextTrack } = client.__test;
 const playlist = [{ id: 0, key: 'first' }, { id: 1, key: 'second' }];
 assert.equal(nextTrack([], null), undefined);
 assert.equal(nextTrack(playlist, null), playlist[0]);
@@ -207,6 +207,30 @@ assert.deepEqual(summarize([turnStart, liveTool]), { running: true, turnText: 0,
 assert.deepEqual(summarize([turnStart, toolCall, turnEnd]), { running: false, turnText: 0, sawTool: true });
 assert.deepEqual(summarize([turnStart, toolCall, liveText, turnEnd, turnStart]), { running: true, turnText: 0, sawTool: false });
 
+const thresholds = { inChars: 8, outChars: 5 };
+let activity = null;
+function act({ auto = true, draft = '', sending = false, running = false, sawTool = false, turnText = 0, playing = false } = {}) {
+  activity = playbackActivity(activity, { auto, draft, sending, running, sawTool, turnText }, thresholds, playing);
+  return activity.action;
+}
+assert.equal(act(), null, 'opening an idle conversation does not start Auto');
+assert.equal(act({ draft: 'short' }), null);
+assert.equal(act({ draft: 'long draft' }), 'draft');
+assert.equal(act({ draft: 'long draft', sending: true }), null);
+assert.equal(act(), null, 'an accepted send clears the draft before the turn starts');
+assert.equal(act({ running: true }), 'turn', 'a qualifying draft carries playback into the submitted turn');
+assert.equal(act(), 'stop');
+assert.equal(act({ auto: false, draft: 'manual input', running: true, sawTool: true }), null);
+assert.equal(act({ auto: false, playing: true }), null, 'a finished turn leaves manual playback alone');
+assert.equal(act({ playing: true }), 'stop', 'returning to Auto while idle fades manual playback');
+assert.equal(act({ running: true, turnText: 4 }), null);
+assert.equal(act({ running: true, turnText: 5 }), 'turn');
+assert.equal(act({ running: true }), 'turn', 'gaps in model output do not fade a qualifying turn');
+assert.equal(act({ auto: false, running: true }), null, 'manual pause releases the current turn');
+assert.equal(act({ auto: false, running: true, sawTool: true }), null, 'tool activity respects manual pause');
+assert.equal(act({ running: true, sawTool: true }), 'turn', 'turning Auto back on can rejoin the current turn');
+assert.equal(act(), 'stop');
+
 assert.equal(slotRegistrations.length, 1, 'registers only the music dock');
 const [dock] = slotRegistrations;
 assert.equal(dock.options.name, 'conversation.input.dock');
@@ -228,13 +252,41 @@ function collect(node, output) {
   collect(node.children, output);
 }
 const dockNodes = [];
-collect(dock.component({ ...dock.options.inject('session'), useInput: () => ({ draft: 'x'.repeat(30) }) }), dockNodes);
+collect(dock.component({ ...dock.options.inject('session'), useInput: (select) => select({ draft: 'x'.repeat(30) }) }), dockNodes);
 const player = dockNodes.find((node) => node.props.className === 'ym-player');
-assert.equal(player.children[0].props['aria-label'], 'bgm.openFolder', 'opens the music folder before the playback control');
-assert.equal(player.children[1].props.className, 'ym-playback');
+assert.equal(player.children[0].children[0], 'Auto');
+assert.equal(player.children[0].props['aria-pressed'], true);
+assert.equal(player.children[1].props['aria-label'], 'bgm.openFolder');
+assert.equal(player.children[2].props.className, 'ym-playback');
 const slider = dockNodes.find((node) => node.type === 'input' && node.props.type === 'range');
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
 assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
+
+const useState = React.useState;
+const getItem = localStorage.getItem;
+try {
+  localStorage.getItem = (key) => key === 'youth-mode.bgm.mode' ? 'off' : null;
+  let firstState = true;
+  const pausedClient = registered.factory((id) => ({
+    ...require(id),
+    useState: (value) => {
+      if (!firstState) return useState(value);
+      firstState = false;
+      return [{ tracks: playlist.map((item) => ({ ...item, name: `${item.key}.wav` })) }, () => {}];
+    },
+  }));
+  pausedClient.apply(clientCtx);
+  const pausedDock = slotRegistrations.at(-1);
+  const pausedNodes = [];
+  collect(pausedDock.component(pausedDock.options.inject('session')), pausedNodes);
+  assert.equal(pausedNodes.find((node) => node.props.className === 'ym-auto').props['aria-pressed'], false);
+  const playButton = pausedNodes.find((node) => node.props.className === 'ym-meter-play');
+  assert.equal(playButton.type, 'button');
+  assert.equal(playButton.props['aria-label'], 'bgm.play');
+  assert.equal(typeof playButton.props.onClick, 'function');
+} finally {
+  localStorage.getItem = getItem;
+}
 
 console.log('smoke: ok');

@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
     const MODE_KEY = 'youth-mode.bgm.mode';
     const VOLUME_KEY = 'youth-mode.bgm.volume';
     // Keep the audio element and track position across dock remounts.
-    const bgm = { audio: null, graph: null, loaded: false, trackName: '', trackId: null, pausedByUser: false };
+    const bgm = { audio: null, graph: null, loaded: false, trackName: '', trackId: null };
     const PLAYLIST_REFRESH_MS = 10000;
     const SPECTRUM_BANDS = 28;
     const SPECTRUM_LEVELS = 14;
@@ -34,11 +34,10 @@ window.__ModuleLoader__.load({
     const ZH = {
       'bgm.progress': '歌曲播放进度',
       'bgm.standby': '待机',
-      'bgm.paused': '已暂停',
-      'bgm.off': 'BGM 已关闭',
       'bgm.muted': '已静音',
       'bgm.choose': '选择曲目',
-      'bgm.toggle': '切换 BGM 自动播放',
+      'bgm.auto': 'Auto · 随会话自动播放',
+      'bgm.autoHint': '随输入和会话活动播放，回合结束后淡出。手动控制后可点此恢复。',
       'bgm.next': '下一首',
       'bgm.play': '播放',
       'bgm.pause': '暂停',
@@ -52,11 +51,10 @@ window.__ModuleLoader__.load({
     const EN = {
       'bgm.progress': 'Track playback progress',
       'bgm.standby': 'Standby',
-      'bgm.paused': 'Paused',
-      'bgm.off': 'BGM off',
       'bgm.muted': 'Muted',
       'bgm.choose': 'Choose a track',
-      'bgm.toggle': 'Toggle automatic BGM',
+      'bgm.auto': 'Auto · Play with conversation activity',
+      'bgm.autoHint': 'Play with typing and conversation activity, then fade at the end of the turn. Click here to return to Auto after manual playback.',
       'bgm.next': 'Next track',
       'bgm.play': 'Play',
       'bgm.pause': 'Pause',
@@ -75,8 +73,10 @@ window.__ModuleLoader__.load({
 .ym-spectrum{box-sizing:border-box;display:block;inline-size:100%;block-size:72px;min-inline-size:0;padding:6px 10px;border:1px solid #304148;border-radius:4px;background:linear-gradient(180deg,#0c161a,#091014);contain:paint}
 .ym-meter-state{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .ym-meter-badge{padding:5px 10px;border:1px solid #3e555c;border-radius:4px;background:#0b161c;color:#b7cbd2;font-size:12px;font-weight:600;line-height:1.3}
-.ym-meter[data-state=standby] .ym-meter-badge{border-color:#478779;color:#acf4dc}
-.ym-meter[data-state=paused] .ym-meter-badge{border-color:#8c7046;color:#ffdb9f}
+.ym-meter[data-state=standby] .ym-meter-badge{border-color:#3d6378;color:#a9dff4}
+.ym-meter-play{pointer-events:auto;display:grid;place-items:center;inline-size:44px;block-size:36px;padding:0;border:1px solid #607ca0;border-radius:5px;background:#172635;color:#c4ddff;font:inherit;font-size:15px;cursor:pointer}
+.ym-meter-play:hover{background:#243a51;border-color:#96bde5}
+.ym-meter-play:focus-visible{outline:2px solid #a9d4ff;outline-offset:3px}
 .ym-transport{position:relative;display:flex;align-items:center;min-inline-size:0}
 .ym-track-progress{position:absolute;inset:1px;inline-size:calc(100% - 2px);block-size:calc(100% - 2px);appearance:none;border:0 solid;border-radius:3px;overflow:clip;background:transparent;pointer-events:none;--ym-progress-fill:repeating-linear-gradient(90deg,transparent 0 7px,#09141855 7px 8px),linear-gradient(90deg,#327a6d40,#73efbe38)}
 .ym-track-progress::-webkit-progress-bar{background:transparent}
@@ -89,7 +89,10 @@ window.__ModuleLoader__.load({
 .ym-player button:focus-visible,.ym-transport>button:focus-visible{outline:2px solid var(--ym-accent);outline-offset:2px}
 .ym-player .ym-playback{color:#10221b;background:var(--ym-accent);border-color:var(--ym-accent)}
 .ym-player .ym-playback:hover:not(:disabled){background:#b4ffd6;border-color:#b4ffd6}
-.ym-player button[aria-pressed=true]{background:#1c3a2e;border-color:#51876c;color:var(--ym-accent)}
+.ym-player .ym-auto{display:flex;align-items:center;gap:5px;padding-inline:8px;font:inherit;font-weight:650}
+.ym-auto::before{content:"";box-sizing:border-box;inline-size:6px;block-size:6px;border:1px solid currentColor;border-radius:50%}
+.ym-auto[aria-pressed=true]::before{background:currentColor}
+.ym-player button[aria-pressed=true]{background:#1b303c;border-color:#4d819f;color:#a1dcf7}
 .ym-icon-pause{box-sizing:border-box;width:9px;height:10px;border-inline:3px solid currentColor}
 .ym-icon-folder{position:relative;box-sizing:border-box;width:14px;height:10px;margin-block-start:3px;border:1.5px solid currentColor;border-radius:2px}
 .ym-icon-folder::before{content:"";position:absolute;inset-block-start:-4px;inset-inline-start:-1.5px;box-sizing:border-box;width:7px;height:4px;border:1.5px solid currentColor;border-block-end:0;border-radius:2px 2px 0 0}
@@ -167,6 +170,41 @@ window.__ModuleLoader__.load({
         }
       }
       return { running, turnText, sawTool };
+    }
+
+    function playbackActivity(previous, { auto, draft, sending, running, sawTool, turnText }, config, playing) {
+      const next = { auto, draft, sending, running, armed: false, typing: false, followTurn: false, action: null };
+      if (!auto) return next;
+
+      const longDraft = draft.length >= (Number(config.inChars) || 24);
+      if (!previous) {
+        next.armed = longDraft;
+        return next;
+      }
+      if (!running && (previous.running || !previous.auto)) {
+        next.armed = longDraft;
+        next.action = 'stop';
+        return next;
+      }
+      if (running) {
+        const textReady = turnText > 0 && turnText >= (Number(config.outChars) || 0);
+        const continuing = previous.running && previous.auto ? previous.followTurn : playing || previous.armed;
+        next.followTurn = continuing || sawTool || textReady;
+        if (next.followTurn) {
+          next.action = 'turn';
+          return next;
+        }
+      }
+
+      next.typing = draft.length > 0 && previous.typing;
+      // An accepted send can clear the editor before the turn reaches the browser.
+      next.armed = !running && previous.armed && (draft.length > 0 || !previous.draft || previous.sending || sending);
+      if (draft !== previous.draft && (longDraft || next.typing)) {
+        next.typing = true;
+        next.armed = longDraft || next.armed;
+        next.action = 'draft';
+      }
+      return next;
     }
 
     function connectSpectrum(audio) {
@@ -294,7 +332,6 @@ window.__ModuleLoader__.load({
       return tracks[index + 1] ?? tracks[0];
     }
 
-    /** Terminal transcript keeps one compact line for huge heredocs. */
     function useReducedMotion() {
       const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.(REDUCED_MOTION).matches ?? false);
 
@@ -313,13 +350,12 @@ window.__ModuleLoader__.load({
       const window_ = useEventWindow(source);
       const entries = window_.entries || [];
       const summary = useMemo(() => summarize(entries), [window_]);
-      const input = typeof props.useInput === 'function' ? props.useInput((state) => state) : undefined;
-      const draftLength = input && typeof input.draft === 'string' ? input.draft.length : 0;
+      const draft = typeof props.useInput === 'function' ? props.useInput((state) => state?.draft ?? '') : '';
+      const sending = typeof props.useInput === 'function' && props.useInput((state) => state?.phase === 'sending');
 
       const [config, setConfig] = useState(null);
       const [savedMode, setMode] = useState(readMode);
-      const mode = savedMode ?? config?.mode ?? 'auto';
-      const [pausedByUser, setPausedByUser] = useState(bgm.pausedByUser);
+      const auto = (savedMode ?? config?.mode ?? 'auto') === 'auto';
       const [track, setTrack] = useState(() => ({ id: bgm.trackId, name: bgm.trackName }));
       const [active, setActive] = useState(false);
       const [folderStatus, setFolderStatus] = useState('idle');
@@ -331,16 +367,13 @@ window.__ModuleLoader__.load({
       const playingRef = useRef(false);
       const playTokenRef = useRef(0);
       const pendingRef = useRef(false);
-      const previousRef = useRef(null);
+      const activityRef = useRef(null);
       const idleTimerRef = useRef(null);
       const fadeTimerRef = useRef(null);
-      const runModeRef = useRef(false);
-      const typingActiveRef = useRef(false);
-      // A long prompt arms the next turn so music starts at send time.
-      const armedRef = useRef(false);
-      const autoStartedRef = useRef(false);
       const canvasRef = useRef(null);
       const progressRef = useRef(null);
+      const trackTriggerRef = useRef(null);
+      const meterPlayRef = useRef(null);
       const reducedMotion = useReducedMotion();
 
       useEffect(() => {
@@ -437,7 +470,7 @@ window.__ModuleLoader__.load({
 
       const play = useCallback((selected = null) => {
         if (config === null) return;
-        if (selected === null && (mode === 'off' || pausedByUser || playingRef.current || pendingRef.current)) return;
+        if (selected === null && (!auto || playingRef.current || pendingRef.current)) return;
         const tracks = config.tracks ?? [];
         const track = selected ?? tracks.find((item) => (item.key ?? item.id) === bgm.trackId) ?? tracks[0];
         if (!track) return;
@@ -479,6 +512,7 @@ window.__ModuleLoader__.load({
         const begin = () => {
           if (playTokenRef.current !== token || !playingRef.current) return;
           if (!reducedMotion) connectSpectrum(audio);
+          if (meterPlayRef.current && document.activeElement === meterPlayRef.current) trackTriggerRef.current?.focus();
           setActive(true);
           fadeTo(1, fadeInMs);
         };
@@ -490,38 +524,29 @@ window.__ModuleLoader__.load({
             setActive(false);
           });
         } else begin();
-      }, [cancelFade, config, fadeTo, mode, pausedByUser, reducedMotion]);
-
-      useEffect(() => {
-        if (mode === 'off') {
-          autoStartedRef.current = false;
-          return;
-        }
-        if (autoStartedRef.current || pausedByUser || !config?.tracks?.length) return;
-        autoStartedRef.current = true;
-        play();
-      }, [config, mode, pausedByUser, play]);
+      }, [auto, cancelFade, config, fadeTo, reducedMotion]);
 
       // One typing beat: start if silent, then fade out after a short silence.
       const kick = useCallback(() => {
-        if (mode === 'off' || pausedByUser || config === null) return;
+        if (!auto || config === null) return;
         play();
         cancelIdle();
         idleTimerRef.current = setTimeout(() => {
           idleTimerRef.current = null;
-          typingActiveRef.current = false;
+          activityRef.current.typing = false;
           stop();
         }, Math.max(400, Number(config.idleMs) || 1500));
-      }, [cancelIdle, config, mode, pausedByUser, play, stop]);
+      }, [auto, cancelIdle, config, play, stop]);
+
+      const setAuto = (enabled) => {
+        const mode = enabled ? 'auto' : 'off';
+        setMode(mode);
+        writePreference(MODE_KEY, mode);
+      };
 
       const switchTrack = (selected) => {
         if (!selected) return;
-        if (mode === 'off') {
-          setMode('auto');
-          writePreference(MODE_KEY, 'auto');
-        }
-        bgm.pausedByUser = false;
-        setPausedByUser(false);
+        setAuto(false);
         cancelIdle();
         playTokenRef.current += 1;
         const audio = bgm.audio;
@@ -535,13 +560,12 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         const unlock = () => {
-          if (mode === 'off' || pausedByUser) return;
           if (!reducedMotion && bgm.audio && (!bgm.audio.paused || pendingRef.current)) {
             connectSpectrum(bgm.audio);
           }
-          if (!pendingRef.current) return;
+          if (!auto || !pendingRef.current) return;
           pendingRef.current = false;
-          if (idleTimerRef.current !== null && !runModeRef.current) kick();
+          if (idleTimerRef.current !== null && !activityRef.current?.followTurn) kick();
           else play();
         };
         window.addEventListener('click', unlock, true);
@@ -550,22 +574,20 @@ window.__ModuleLoader__.load({
           window.removeEventListener('click', unlock, true);
           window.removeEventListener('keydown', unlock, true);
         };
-      }, [kick, mode, pausedByUser, play, reducedMotion]);
+      }, [auto, kick, play, reducedMotion]);
 
       const tracks = config?.tracks ?? [];
-      const isPlaying = mode !== 'off' && active && !pausedByUser;
+      const isPlaying = active;
       let meterState;
-      if (mode === 'off') meterState = 'off';
-      else if (pausedByUser) meterState = 'paused';
-      else if (isPlaying && volume === 0) meterState = 'muted';
-      else if (!active && tracks.length > 0) meterState = 'standby';
+      if (isPlaying && volume === 0) meterState = 'muted';
+      else if (!isPlaying && tracks.length > 0) meterState = auto ? 'standby' : 'paused';
 
       useEffect(() => {
         const context = canvasRef.current?.getContext('2d');
         if (!context) return;
         const bands = Array.from({ length: SPECTRUM_BANDS }, () => ({ level: 0, peak: 0, holdUntil: 0 }));
         if (meterState === 'paused' || meterState === 'standby') {
-          const rgb = meterState === 'paused' ? '239, 174, 86' : '84, 224, 186';
+          const rgb = meterState === 'paused' ? '120, 167, 231' : '87, 187, 223';
           paintSpectrum(context, bands, `rgba(${rgb}, 0.48)`);
           if (reducedMotion) return;
           const started = performance.now();
@@ -575,7 +597,7 @@ window.__ModuleLoader__.load({
             frame = requestAnimationFrame(breathe);
             if (now - last < 40) return;
             last = now;
-            const light = 0.26 + 0.25 * (1 - Math.cos((now - started) * 2 * Math.PI / 4800));
+            const light = 0.34 + 0.22 * (1 - Math.cos((now - started) * 2 * Math.PI / 4800));
             paintSpectrum(context, bands, `rgba(${rgb}, ${light})`);
           };
           frame = requestAnimationFrame(breathe);
@@ -634,65 +656,18 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (config === null) return;
-        const previous = previousRef.current;
-        previousRef.current = {
-          draft: draftLength,
-          text: summary.turnText,
-          running: summary.running,
-        };
-        // The first observation only sets a baseline: mounting the player must not
-        // replay music from typing or output that happened before it existed.
-        if (previous === null) return;
-        if (mode === 'off' || pausedByUser) {
-          runModeRef.current = false;
-          typingActiveRef.current = false;
-          armedRef.current = false;
-          if (playingRef.current || idleTimerRef.current !== null) stop(true);
-          return;
-        }
-        if (previous.running && !summary.running) {
-          runModeRef.current = false;
-          typingActiveRef.current = false;
-          armedRef.current = false;
-          if (playingRef.current || idleTimerRef.current !== null) stop();
-          return;
-        }
-        if (summary.running && !previous.running) {
-          // A long prompt starts music at send time, so thinking and tool gaps
-          // are covered; otherwise the first output starts it.
-          runModeRef.current = playingRef.current || armedRef.current;
-          armedRef.current = false;
-        }
-
-        const outChars = Number(config.outChars) || 0;
-        // Tool activity or enough response text keeps music playing through the turn.
-        const textStreamed = summary.turnText > 0 && (outChars <= 0 || summary.turnText >= outChars);
-        if (summary.running && (summary.sawTool || textStreamed)) runModeRef.current = true;
-        if (summary.running && runModeRef.current) {
+        const activity = playbackActivity(activityRef.current, { auto, draft, sending, ...summary }, config, playingRef.current);
+        activityRef.current = activity;
+        if (activity.action === 'stop') stop();
+        else if (activity.action === 'turn') {
           cancelIdle();
-          if (!playingRef.current) play();
-          return;
-        }
+          play();
+        } else if (activity.action === 'draft') kick();
+      }, [auto, cancelIdle, config, draft, kick, play, sending, stop, summary]);
 
-        if (draftLength === 0 && !summary.running) {
-          typingActiveRef.current = false;
-          armedRef.current = false;
-        }
-        const inChars = Number(config.inChars) || 24;
-        // Any edit counts as typing, including deletions; the threshold only
-        // decides whether a fresh burst starts.
-        if (draftLength !== previous.draft && (draftLength >= inChars || (typingActiveRef.current && draftLength > 0))) {
-          typingActiveRef.current = true;
-          if (draftLength >= inChars) armedRef.current = true;
-          kick();
-        }
-      }, [cancelIdle, config, draftLength, kick, mode, pausedByUser, play, stop, summary]);
-
-      const toggle = () => {
-        const next = mode === 'off' ? 'auto' : 'off';
-        setMode(next);
-        writePreference(MODE_KEY, next);
-        if (next === 'off') stop(true);
+      const toggleAuto = () => {
+        setAuto(!auto);
+        if (auto) stop(true);
       };
 
       const selected = tracks.find((song) => (song.key ?? song.id) === track.id) ?? tracks[0];
@@ -740,13 +715,13 @@ window.__ModuleLoader__.load({
           switchTrack(selected);
           return;
         }
-        bgm.pausedByUser = true;
-        setPausedByUser(true);
+        setAuto(false);
         stop(true);
       };
       const nativePopover = window.HTMLElement && 'popover' in window.HTMLElement.prototype;
       const trackTrigger = h(nativePopover ? 'button' : 'summary', {
         className: 'ym-track',
+        ref: trackTriggerRef,
         type: nativePopover ? 'button' : undefined,
         popoverTarget: nativePopover ? playlistId : undefined,
         title: trackLabel,
@@ -765,6 +740,14 @@ window.__ModuleLoader__.load({
             { className: 'ym-player' },
             h('button', {
               type: 'button',
+              className: 'ym-auto',
+              onClick: toggleAuto,
+              title: t('bgm.autoHint'),
+              'aria-label': t('bgm.auto'),
+              'aria-pressed': auto,
+            }, 'Auto'),
+            h('button', {
+              type: 'button',
               onClick: openFolder,
               disabled: folderStatus === 'opening',
               title: openFolderLabel,
@@ -781,17 +764,10 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button',
               onClick: () => switchTrack(nextTrack(tracks, track.id)),
-              disabled: mode === 'off' || tracks.length < 2,
+              disabled: tracks.length < 2,
               title: t('bgm.next'),
               'aria-label': t('bgm.next'),
             }, '⏭\uFE0E'),
-            h('button', {
-              type: 'button',
-              onClick: toggle,
-              title: t('bgm.toggle'),
-              'aria-label': t('bgm.toggle'),
-              'aria-pressed': mode === 'auto',
-            }, '♪'),
           ),
         ),
         tracks.length > 0
@@ -851,7 +827,16 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ym-meter', 'data-state': meterState },
             h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
             meterState && h('div', { className: 'ym-meter-state' },
-              h('span', { className: 'ym-meter-badge' }, t(`bgm.${meterState}`)),
+              meterState === 'paused'
+                ? h('button', {
+                    type: 'button',
+                    className: 'ym-meter-play',
+                    ref: meterPlayRef,
+                    title: playbackLabel,
+                    'aria-label': playbackLabel,
+                    onClick: togglePlayback,
+                  }, '▶')
+                : h('span', { className: 'ym-meter-badge' }, t(`bgm.${meterState}`)),
             ),
           ),
           h(
@@ -869,12 +854,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'sessions', 'locale'],
       // Exposed for the offline smoke test; the Loader ignores extra fields.
-      __test: { summarize, updateMeterBand, spectrumTarget, nextTrack },
+      __test: { summarize, playbackActivity, updateMeterBand, spectrumTarget, nextTrack },
       apply(ctx) {
         ctx.effect(() => () => {
           bgm.audio?.pause();
           void bgm.graph?.context.close().catch(() => {});
-          Object.assign(bgm, { audio: null, graph: null, loaded: false, trackName: '', trackId: null, pausedByUser: false });
+          Object.assign(bgm, { audio: null, graph: null, loaded: false, trackName: '', trackId: null });
         }, 'youth-mode: BGM cleanup');
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'youth-mode: dictionaries');
         ctx.slots.inject('conversation.input.dock', () =>
