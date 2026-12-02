@@ -163,7 +163,7 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { summarize, playbackActivity, updateMeterBand, spectrumTarget, nextTrack } = client.__test;
+const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintBinary, nextTrack } = client.__test;
 const playlist = [{ id: 0, key: 'first' }, { id: 1, key: 'second' }];
 assert.equal(nextTrack([], null), undefined);
 assert.equal(nextTrack(playlist, null), playlist[0]);
@@ -196,6 +196,27 @@ for (let beat = 0; beat < 8; beat += 1) {
   for (let frame = 0; frame < 12; frame += 1) sampleBass(-24);
   assert.ok(bassBand.level <= 4, 'the bar drops before the next kick');
 }
+
+const glyphs = [];
+const binaryContext = {
+  clearRect() { glyphs.length = 0; },
+  fillText(digit, x, y) { glyphs.push({ digit, x, y, alpha: this.globalAlpha, size: Number(this.font.match(/(\d+)px/)[1]) }); },
+};
+const binaryHeight = 58;
+const binaryFrame = (time, height = binaryHeight) => {
+  paintBinary(binaryContext, 780, height, time);
+  assert.equal(binaryContext.globalAlpha, 1);
+  return glyphs.slice();
+};
+const far = binaryFrame(460)[0];
+const near = binaryFrame(3680)[0];
+const edge = binaryFrame(4554)[0];
+assert.ok(near.size > far.size && near.y > far.y && near.alpha > far.alpha, 'digits grow and brighten as they approach');
+assert.ok(edge.alpha < near.alpha * 0.2, 'digits fade before their trail restarts');
+assert.ok(glyphs[4].y < binaryHeight / 2, 'alternate trails move toward the upper edge');
+assert.ok(glyphs.every(({ digit, x, y, alpha }) => /^[01]$/.test(digit) && [x, y].every(Number.isFinite) && alpha < 0.6));
+assert.equal(binaryFrame(4599)[1].digit, binaryFrame(4601)[1].digit, 'visible tails keep their digit when the head wraps');
+assert.ok(binaryFrame(4554, 36).every(({ y, size }) => y >= size / 2 && y <= 36 - size / 2), 'compact digits stay within the canvas');
 
 const turnStart = { type: 'event', event: { type: 'turn/start' } };
 const turnEnd = { type: 'event', event: { type: 'turn/end' } };
@@ -262,11 +283,13 @@ const slider = dockNodes.find((node) => node.type === 'input' && node.props.type
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
 assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
+assert.equal(dockNodes.find((node) => node.props.className === 'ym-binary-toggle').props['aria-pressed'], true);
+assert.equal(dockNodes.find((node) => node.props.className === 'ym-binary').props['aria-hidden'], true);
 
 const useState = React.useState;
 const getItem = localStorage.getItem;
 try {
-  localStorage.getItem = (key) => key === 'youth-mode.bgm.mode' ? 'off' : null;
+  localStorage.getItem = (key) => ['youth-mode.bgm.mode', 'youth-mode.bgm.binary'].includes(key) ? 'off' : null;
   let firstState = true;
   const pausedClient = registered.factory((id) => ({
     ...require(id),
@@ -281,6 +304,8 @@ try {
   const pausedNodes = [];
   collect(pausedDock.component(pausedDock.options.inject('session')), pausedNodes);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-auto').props['aria-pressed'], false);
+  assert.equal(pausedNodes.find((node) => node.props.className === 'ym-binary-toggle').props['aria-pressed'], false);
+  assert.equal(pausedNodes.some((node) => node.props.className === 'ym-binary'), false);
   const playButton = pausedNodes.find((node) => node.props.className === 'ym-meter-play');
   assert.equal(playButton.type, 'button');
   assert.equal(playButton.props['aria-label'], 'bgm.play');
