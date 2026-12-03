@@ -14,7 +14,8 @@ window.__ModuleLoader__.load({
     const API = '/api/youth-mode-bgm';
     const MODE_KEY = 'youth-mode.bgm.mode';
     const VOLUME_KEY = 'youth-mode.bgm.volume';
-    const BINARY_KEY = 'youth-mode.bgm.binary';
+    const SHELL_TRAIL_MS = 3900;
+    const SHELL_LANES = [0.09, 0.68, 0.38];
     // Keep the audio element and track position across dock remounts.
     const bgm = { audio: null, graph: null, loaded: false, trackName: '', trackId: null };
     const PLAYLIST_REFRESH_MS = 10000;
@@ -47,7 +48,6 @@ window.__ModuleLoader__.load({
       'bgm.openFolderError': '无法打开音乐目录。',
       'bgm.playlist': '歌单',
       'bgm.volume': '音量',
-      'bgm.binary': '01 · 二进制背景',
       'bgm.loading': '正在读取曲目…',
       'bgm.empty': '曲库为空。可将音乐放进 audio/ 目录。',
     };
@@ -66,7 +66,6 @@ window.__ModuleLoader__.load({
       'bgm.openFolderError': 'Could not open the music folder.',
       'bgm.playlist': 'Playlist',
       'bgm.volume': 'Volume',
-      'bgm.binary': '01 · Binary background',
       'bgm.loading': 'Loading tracks…',
       'bgm.empty': 'No tracks. Add music to the audio/ folder.',
     };
@@ -77,8 +76,7 @@ window.__ModuleLoader__.load({
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;padding:7px;border:1px solid #304349;border-radius:12px;background:linear-gradient(160deg,#162529,#0e161a 72%);box-shadow:0 3px 9px #08141720,inset 0 1px #d6fffa0b;font-size:12px}
 .ym-meter{position:relative;min-inline-size:0;border-radius:7px;background:#0a1317}
 .ym-spectrum{position:relative;box-sizing:border-box;display:block;inline-size:100%;block-size:48px;min-inline-size:0;padding:6px 10px;border:1px solid #2b4247;border-radius:7px;background:none;contain:paint}
-.ym-meter[data-binary]{background:radial-gradient(ellipse at center,#0e2326,#091014 75%)}
-.ym-binary{position:absolute;inset:7px 11px;inline-size:calc(100% - 22px);block-size:calc(100% - 14px);pointer-events:none}
+.ym-shell-trail{position:absolute;inset:7px 11px;inline-size:calc(100% - 22px);block-size:calc(100% - 14px);pointer-events:none}
 .ym-meter-state{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .ym-meter-badge{padding:4px 9px;border:1px solid #3b5056;border-radius:6px;background:#0d1a20;color:#becfd3;font-size:11px;font-weight:600;line-height:1.3}
 .ym-meter[data-state=standby] .ym-meter-badge{border-color:#3d6378;color:#a9dff4}
@@ -91,17 +89,16 @@ window.__ModuleLoader__.load({
 .ym-track-progress::-webkit-progress-value{background:var(--ym-progress-fill);border-inline-end:1px solid #8ff8be90}
 .ym-track-progress::-moz-progress-bar{background:var(--ym-progress-fill);border-inline-end:1px solid #8ff8be90}
 .ym-player{display:flex;align-items:center;gap:5px}
-.ym-player button,.ym-binary-toggle{display:grid;place-items:center;min-block-size:30px;min-inline-size:30px;padding:0;border:1px solid #455961;border-radius:4px;background:#18252c;color:#d4e2ea;font:inherit;cursor:pointer}
-.ym-player button:hover:not(:disabled),.ym-binary-toggle:hover{background:#263b42;border-color:#8aadb3}
-.ym-binary-toggle[aria-pressed=false]{border-style:dashed;color:var(--ym-muted)}
+.ym-player button{display:grid;place-items:center;min-block-size:30px;min-inline-size:30px;padding:0;border:1px solid #455961;border-radius:4px;background:#18252c;color:#d4e2ea;font:inherit;cursor:pointer}
+.ym-player button:hover:not(:disabled){background:#263b42;border-color:#8aadb3}
 .ym-player button:disabled{opacity:.45;cursor:default}
-.ym-player button:focus-visible,.ym-binary-toggle:focus-visible,.ym-track:focus-visible{outline:2px solid var(--ym-accent);outline-offset:2px}
+.ym-player button:focus-visible,.ym-track:focus-visible{outline:2px solid var(--ym-accent);outline-offset:2px}
 .ym-player .ym-playback{color:#10221b;background:var(--ym-accent);border-color:var(--ym-accent)}
 .ym-player .ym-playback:hover:not(:disabled){background:#b4ffd6;border-color:#b4ffd6}
 .ym-player .ym-auto{display:flex;align-items:center;gap:5px;padding-inline:8px;font:inherit;font-weight:650}
 .ym-auto::before{content:"";box-sizing:border-box;inline-size:6px;block-size:6px;border:1px solid currentColor;border-radius:50%}
 .ym-auto[aria-pressed=true]::before{background:currentColor}
-.ym-player button[aria-pressed=true],.ym-binary-toggle[aria-pressed=true]{background:#1b303c;border-color:#4d819f;color:#a1dcf7}
+.ym-player button[aria-pressed=true]{background:#1b303c;border-color:#4d819f;color:#a1dcf7}
 .ym-icon-pause{box-sizing:border-box;width:9px;height:10px;border-inline:3px solid currentColor}
 .ym-icon-folder{position:relative;box-sizing:border-box;width:14px;height:10px;margin-block-start:3px;border:1.5px solid currentColor;border-radius:2px}
 .ym-icon-folder::before{content:"";position:absolute;inset-block-start:-4px;inset-inline-start:-1.5px;box-sizing:border-box;width:7px;height:4px;border:1.5px solid currentColor;border-block-end:0;border-radius:2px 2px 0 0}
@@ -132,7 +129,7 @@ window.__ModuleLoader__.load({
 .ym-playlist-song[aria-current=true] .ym-song-icon{color:var(--ym-accent)}
 .ym-playlist-empty{margin:0;padding:16px 14px;color:var(--ym-muted)}
 .ym-folder-status:not(:empty){padding:8px 14px;color:#fca5a5}
-.ym-volume{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) 4ch auto;align-items:center;gap:10px;padding:8px 14px;border-block-start:1px solid #34474e}
+.ym-volume{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) 4ch;align-items:center;gap:10px;padding:8px 14px;border-block-start:1px solid #34474e}
 .ym-volume input{inline-size:100%;min-block-size:30px;margin:0;accent-color:var(--ym-accent);cursor:pointer}
 @supports not (accent-color:auto){
   .ym-volume input{-webkit-appearance:none;appearance:none;background:transparent}
@@ -148,7 +145,7 @@ window.__ModuleLoader__.load({
   .ym-playlist-fallback>.ym-playlist-panel{max-inline-size:max(0px,calc(100cqi - 16px))}
   .ym-playlist-fallback .ym-playlist-head,.ym-playlist-fallback .ym-player{flex-wrap:wrap}
 }
-@media (pointer:coarse){.ym-player button,.ym-binary-toggle{min-block-size:40px;min-inline-size:40px}}
+@media (pointer:coarse){.ym-player button{min-block-size:40px;min-inline-size:40px}}
 `;
 
     function textLengthOf(content) {
@@ -284,48 +281,72 @@ window.__ModuleLoader__.load({
     const METER_COLORS = ['#27694f', '#3fa782', '#62d7ab', '#93e6be', '#c1e6a8', '#e7be79'];
     const BASS_COLORS = ['#205663', '#2e8999', '#55bdc4', '#85ddda', '#e7be79', '#ffd998'];
 
-    const BINARY_DIGITS = '0110100011011100';
-    const BINARY_STREAMS = Array.from({ length: 30 }, (_, index) => ({
-      x: ((index * 11) % 30 + 0.5) / 30,
-      phase: (index * 0.618) % 1,
-      period: 4600 + (index % 5) * 580,
-      direction: index % 2 ? -1 : 1,
-    }));
+    const SHELL_PROGRAMS = new Set('awk bash bun cargo chmod cmp cp curl diff docker du echo file find gh git go head jq ls mkdir mv node npm pnpm printf pwd python python3 rg sed sh sort tail tar test tsc uv wc xargs yarn'.split(' '));
+    const SHELL_SUBCOMMANDS = {
+      cargo: ['build', 'check', 'test'], gh: ['api', 'run'],
+      git: ['add', 'branch', 'commit', 'diff', 'fetch', 'log', 'pull', 'push', 'show', 'status'],
+      go: ['build', 'test'], node: ['--check', '--version'],
+      npm: ['install', 'pack', 'run', 'test', 'view'], pnpm: ['install', 'run', 'test'],
+    };
 
-    function paintBinary(context, width, height, time) {
+    function shellLabel(args) {
+      try {
+        const { command } = typeof args === 'string' ? JSON.parse(args) : args ?? {};
+        if (typeof command !== 'string') return '$ bash …';
+        const body = command.trim().replace(/^set -[euox]+(?: pipefail)?[ \t]*\r?\n/, '').trimStart();
+        const firstLine = body.split(/\r?\n/, 1)[0].trimEnd();
+        const [program, subcommand, extra, remaining] = firstLine.split(/[ \t]+/, 4);
+        // Only copy recognized executable, subcommand, and fixed flag names into the decoration.
+        if (!SHELL_PROGRAMS.has(program)) return '$ bash …';
+        const known = SHELL_SUBCOMMANDS[program]?.includes(subcommand) || (program === 'ls' && /^-[alh]{1,3}$/.test(subcommand));
+        const commonScript = (program === 'npm' || program === 'pnpm') && subcommand === 'run' && ['build', 'lint', 'test', 'dev'].includes(extra);
+        const abbreviated = body !== firstLine || (subcommand && (!known || (commonScript ? remaining : extra)));
+        const suffix = abbreviated ? ' …' : '';
+        return `$ ${program}${known ? ` ${subcommand}` : ''}${commonScript ? ` ${extra}` : ''}${suffix}`;
+      } catch {
+        return '$ bash …';
+      }
+    }
+
+    function shellCommands(change) {
+      if (change?.kind !== 'append') return [];
+      return change.entries
+        .filter(({ event }) => event.type === 'tool/call' && event.data?.name === 'bash')
+        .slice(-3)
+        .map(({ event }) => shellLabel(event.data.arguments));
+    }
+
+    function paintShellTrail(context, width, height, trails, elapsed, still) {
       context.clearRect(0, 0, width, height);
-      context.fillStyle = '#79e7b7';
-      context.textAlign = 'center';
+      context.fillStyle = '#9af5c4';
       context.textBaseline = 'middle';
-      const centerX = width / 2;
-      const centerY = height / 2;
-      for (const [index, stream] of BINARY_STREAMS.entries()) {
-        const head = time / stream.period + stream.phase + 1;
-        for (let tail = 0; tail < 4; tail += 1) {
-          const position = head - tail * 0.09;
-          const progress = position % 1;
-          // Perspective projection expands faster as each digit approaches the viewer.
-          const scale = 1 / (1 - progress * 0.72);
-          const travel = (scale - 1) * (0.28 / 0.72);
-          const size = Math.round((4.5 + scale * 3.5) * Math.min(1, height / 48));
-          const x = centerX + (stream.x - 0.5) * width * (0.76 + travel * 0.21);
-          const y = centerY + stream.direction * (2 + (centerY - size / 2 - 2) * travel);
-          const edgeFade = Math.min(1, progress * 5, (1 - progress) * 8);
-          const digit = BINARY_DIGITS[(index * 7 + tail + Math.floor(position)) % BINARY_DIGITS.length];
-          context.globalAlpha = edgeFade * (0.19 + travel * 0.47) * (1 - tail * 0.18);
-          context.font = `600 ${size}px ui-monospace, monospace`;
-          context.fillText(digit, x, y);
+      const visible = still || width < 360 ? trails.slice(-1) : trails;
+      for (const { command, start, lane } of visible) {
+        const progress = still ? 0.53 : (elapsed - start) / SHELL_TRAIL_MS;
+        if (progress <= 0 || progress >= 1) continue;
+        const scale = 1 / (1 - progress * 0.5);
+        const size = 9 + 5 * scale;
+        const edgeFade = Math.min(1, progress * 5, (1 - progress) * 4);
+        const x = width * (visible.length === 1 ? 0.09 : lane) - width * progress * 0.05;
+        const y = height - size / 2 - (height - size) * progress;
+        context.globalAlpha = (still ? 0.31 : 0.65) * edgeFade;
+        context.font = `600 ${size}px ui-monospace, monospace`;
+        const budget = visible.length === 1 ? width - x - 6 : width * 0.26;
+        let label = command;
+        while (label.length > 1 && context.measureText(label).width > budget) {
+          label = `${label.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
         }
+        if (context.measureText(label).width <= budget) context.fillText(label, x, y);
       }
       context.globalAlpha = 1;
     }
 
-    function paintSpectrum(context, bands, restingColor = null, binary = false) {
+    function paintSpectrum(context, bands, restingColor = null) {
       const { width, height } = context.canvas;
       const column = width / SPECTRUM_BANDS;
       const row = height / SPECTRUM_LEVELS;
       const blockWidth = Math.round(column * 0.72);
-      const emptyColor = binary ? '#17242986' : '#172429';
+      const emptyColor = '#17242986';
       context.clearRect(0, 0, width, height);
       for (let index = 0; index < bands.length; index += 1) {
         const { level, peak } = bands[index];
@@ -335,7 +356,7 @@ window.__ModuleLoader__.load({
         const restingRows = restingColor ? 1 + Math.floor(4 * (1 - Math.abs((index + 0.5) * 2 / bands.length - 1))) : 0;
         for (let step = 0; step < SPECTRUM_LEVELS; step += 1) {
           const color = colors[Math.floor(step * colors.length / SPECTRUM_LEVELS)];
-          context.fillStyle = step < restingRows ? restingColor : step < lit ? color : emptyColor;
+          context.fillStyle = step < restingRows ? restingColor : step < lit ? `${color}e0` : emptyColor;
           context.fillRect(x, height - (step + 1) * row + 2, blockWidth, row - 2);
         }
         const peakStep = Math.round(peak);
@@ -426,13 +447,7 @@ window.__ModuleLoader__.load({
       const [active, setActive] = useState(false);
       const [folderStatus, setFolderStatus] = useState('idle');
       const [savedVolume, setSavedVolume] = useState(readVolume);
-      const [binary, setBinary] = useState(() => {
-        try {
-          return localStorage.getItem(BINARY_KEY) !== 'off';
-        } catch {
-          return true;
-        }
-      });
+      const beatRef = useRef(-Infinity);
       const volume = savedVolume ?? config?.volume ?? 0.45;
       const volumeRef = useRef(volume);
       const fadeLevelRef = useRef(0);
@@ -444,7 +459,7 @@ window.__ModuleLoader__.load({
       const idleTimerRef = useRef(null);
       const fadeTimerRef = useRef(null);
       const canvasRef = useRef(null);
-      const binaryRef = useRef(null);
+      const shellCanvasRef = useRef(null);
       const progressRef = useRef(null);
       const trackTimeRef = useRef(null);
       const trackTriggerRef = useRef(null);
@@ -658,46 +673,80 @@ window.__ModuleLoader__.load({
       else if (!isPlaying && tracks.length > 0) meterState = auto ? 'standby' : 'paused';
 
       useEffect(() => {
-        if (!binary) return;
-        const canvas = binaryRef.current;
+        const canvas = shellCanvasRef.current;
         const context = canvas?.getContext('2d');
         if (!context) return;
-        let width = 0;
-        let height = 0;
-        let frame;
-        let lastFrame = 0;
-        const resize = () => {
-          width = canvas.clientWidth;
-          height = canvas.clientHeight;
+        let trails = [];
+        let pending = [];
+        let count = 0;
+        let elapsed = 0;
+        let nextLine = 0;
+        let last = 0;
+        let frame = null;
+        let expiry;
+        let revision = source.getSnapshot().revision;
+        const paint = () => {
+          const width = canvas.clientWidth;
+          const height = canvas.clientHeight;
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          canvas.width = Math.round(width * dpr);
-          canvas.height = Math.round(height * dpr);
-          context.setTransform(dpr, 0, 0, dpr, 0, 0);
-          if (width && height) paintBinary(context, width, height, lastFrame);
-        };
-        resize();
-        const sizes = new ResizeObserver(resize);
-        sizes.observe(canvas);
-        const update = (now) => {
-          frame = requestAnimationFrame(update);
-          if (!width || !height || now - lastFrame < 40) return;
-          lastFrame = now;
-          paintBinary(context, width, height, now);
-        };
-        const visibility = !reducedMotion && new IntersectionObserver(([entry]) => {
-          cancelAnimationFrame(frame);
-          if (entry.isIntersecting) frame = requestAnimationFrame(update);
-        });
-        if (visibility) visibility.observe(canvas);
-        return () => {
-          sizes.disconnect();
-          if (visibility) {
-            visibility.disconnect();
-            visibility.takeRecords();
+          const pixelsWide = Math.round(width * dpr);
+          const pixelsHigh = Math.round(height * dpr);
+          if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+            canvas.width = pixelsWide;
+            canvas.height = pixelsHigh;
           }
-          cancelAnimationFrame(frame);
+          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+          paintShellTrail(context, width, height, trails, elapsed, reducedMotion);
         };
-      }, [binary, reducedMotion]);
+        const addLine = (command) => {
+          trails = [...trails, { command, start: elapsed, lane: SHELL_LANES[count++ % SHELL_LANES.length] }].slice(-3);
+        };
+        const update = (now) => {
+          frame = null;
+          const boost = 0.85 * Math.max(0, 1 - (now - beatRef.current) / 180);
+          const delta = Math.max(0, now - last);
+          elapsed += delta + Math.min(delta, 32) * boost;
+          last = now;
+          trails = trails.filter(({ start }) => elapsed - start < SHELL_TRAIL_MS);
+          if (pending.length && elapsed >= nextLine) {
+            addLine(pending.shift());
+            nextLine = elapsed + (canvas.clientWidth < 360 ? 1450 : 900);
+          }
+          paint();
+          if (trails.length || pending.length) frame = requestAnimationFrame(update);
+        };
+        const unsubscribe = source.subscribe(() => {
+          const snapshot = source.getSnapshot();
+          if (snapshot.revision === revision) return;
+          revision = snapshot.revision;
+          const commands = shellCommands(snapshot.change);
+          if (!commands.length) return;
+          if (reducedMotion) {
+            for (const command of commands) addLine(command);
+            paint();
+            clearTimeout(expiry);
+            expiry = setTimeout(() => {
+              trails = [];
+              paint();
+            }, SHELL_TRAIL_MS);
+          } else {
+            pending = [...pending, ...commands].slice(-3);
+            if (frame === null) {
+              last = performance.now();
+              frame = requestAnimationFrame(update);
+            }
+          }
+        });
+        const sizes = new ResizeObserver(paint);
+        sizes.observe(canvas);
+        return () => {
+          unsubscribe();
+          sizes.disconnect();
+          clearTimeout(expiry);
+          if (frame !== null) cancelAnimationFrame(frame);
+          context.clearRect(0, 0, canvas.width, canvas.height);
+        };
+      }, [reducedMotion, source]);
 
       useEffect(() => {
         const context = canvasRef.current?.getContext('2d');
@@ -705,7 +754,7 @@ window.__ModuleLoader__.load({
         const bands = Array.from({ length: SPECTRUM_BANDS }, () => ({ level: 0, peak: 0, holdUntil: 0 }));
         if (meterState === 'paused' || meterState === 'standby') {
           const rgb = meterState === 'paused' ? '120, 167, 231' : '87, 187, 223';
-          paintSpectrum(context, bands, `rgba(${rgb}, 0.48)`, binary);
+          paintSpectrum(context, bands, `rgba(${rgb}, 0.48)`);
           if (reducedMotion) return;
           const started = performance.now();
           let last = started;
@@ -715,12 +764,12 @@ window.__ModuleLoader__.load({
             if (now - last < 40) return;
             last = now;
             const light = 0.34 + 0.22 * (1 - Math.cos((now - started) * 2 * Math.PI / 4800));
-            paintSpectrum(context, bands, `rgba(${rgb}, ${light})`, binary);
+            paintSpectrum(context, bands, `rgba(${rgb}, ${light})`);
           };
           frame = requestAnimationFrame(breathe);
           return () => cancelAnimationFrame(frame);
         }
-        paintSpectrum(context, bands, null, binary);
+        paintSpectrum(context, bands);
         if (!isPlaying || meterState === 'muted' || reducedMotion) return;
         if (bgm.audio && !bgm.audio.paused) connectSpectrum(bgm.audio);
 
@@ -735,7 +784,7 @@ window.__ModuleLoader__.load({
           if (!graph?.analyser || graph.context.state !== 'running' || bgm.audio.paused || bgm.audio.volume < 0.008) {
             if (bands.some(({ peak }) => peak > 0)) {
               for (const band of bands) updateMeterBand(band, 0, now, elapsed);
-              paintSpectrum(context, bands, null, binary);
+              paintSpectrum(context, bands);
             }
             return;
           }
@@ -748,13 +797,15 @@ window.__ModuleLoader__.load({
             let peak = -Infinity;
             for (let bin = start; bin < end; bin += 1) peak = Math.max(peak, spectrum[bin]);
             const meter = bands[band];
-            updateMeterBand(meter, spectrumTarget(meter, peak, band, elapsed), now, elapsed);
+            const target = spectrumTarget(meter, peak, band, elapsed);
+            if (band < BASS_BANDS && target - meter.level >= 4 && now - beatRef.current > 220) beatRef.current = now;
+            updateMeterBand(meter, target, now, elapsed);
           }
-          paintSpectrum(context, bands, null, binary);
+          paintSpectrum(context, bands);
         };
         frame = requestAnimationFrame(update);
         return () => cancelAnimationFrame(frame);
-      }, [binary, isPlaying, meterState, reducedMotion, track.id]);
+      }, [isPlaying, meterState, reducedMotion, track.id]);
 
       useEffect(
         () => () => {
@@ -947,17 +998,6 @@ window.__ModuleLoader__.load({
             },
           }),
           h('span', { className: 'ym-volume-value', 'aria-hidden': true }, `${volumePercent}%`),
-          h('button', {
-            type: 'button',
-            className: 'ym-binary-toggle',
-            title: t('bgm.binary'),
-            'aria-label': t('bgm.binary'),
-            'aria-pressed': binary,
-            onClick: () => {
-              setBinary(!binary);
-              writePreference(BINARY_KEY, binary ? 'off' : 'on');
-            },
-          }, '01'),
         ),
       );
 
@@ -968,8 +1008,8 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ym-foot' },
-          h('div', { className: 'ym-meter', 'data-state': meterState, 'data-binary': binary ? '' : undefined },
-            binary && h('canvas', { className: 'ym-binary', ref: binaryRef, 'aria-hidden': true }),
+          h('div', { className: 'ym-meter', 'data-state': meterState },
+            h('canvas', { className: 'ym-shell-trail', ref: shellCanvasRef, 'aria-hidden': true }),
             h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
             meterState && h('div', { className: 'ym-meter-state' },
               meterState === 'paused'
@@ -1007,7 +1047,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'sessions', 'locale'],
       // Exposed for the offline smoke test; the Loader ignores extra fields.
-      __test: { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintBinary, formatTrackTime, nextTrack },
+      __test: { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintShellTrail, shellCommands, shellLabel, formatTrackTime, nextTrack },
       apply(ctx) {
         ctx.effect(() => () => {
           bgm.audio?.pause();

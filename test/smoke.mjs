@@ -163,7 +163,7 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintBinary, formatTrackTime, nextTrack } = client.__test;
+const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintShellTrail, shellCommands, shellLabel, formatTrackTime, nextTrack } = client.__test;
 assert.equal(formatTrackTime(0), '0:00');
 assert.equal(formatTrackTime(57.99), '0:57');
 assert.equal(formatTrackTime(274), '4:34');
@@ -201,26 +201,40 @@ for (let beat = 0; beat < 8; beat += 1) {
   assert.ok(bassBand.level <= 4, 'the bar drops before the next kick');
 }
 
+assert.equal(shellLabel(JSON.stringify({ command: 'git status' })), '$ git status');
+assert.equal(shellLabel({ command: '  npm test --private-value' }), '$ npm test …');
+assert.equal(shellLabel({ command: 'curl https://example.com/private' }), '$ curl …');
+assert.equal(shellLabel({ command: 'ls -la /private' }), '$ ls -la …');
+assert.equal(shellLabel({ command: 'set -euo pipefail\nnpm run build' }), '$ npm run build');
+assert.equal(shellLabel({ command: 'npm run internal-secret' }), '$ npm run …');
+assert.equal(shellLabel({ command: 'git\nstatus' }), '$ git …');
+assert.equal(shellLabel({ command: '<script>unknown</script>' }), '$ bash …');
+assert.equal(shellLabel('{invalid'), '$ bash …');
+const shellCall = (name, command) => ({ event: { type: 'tool/call', data: { name, arguments: { command } } } });
+const calls = ['pwd', 'ls', 'npm test', 'git status'].map((command) => shellCall('bash', command));
+assert.deepEqual(shellCommands({ kind: 'replace', entries: calls }), []);
+assert.deepEqual(shellCommands({ kind: 'prepend', entries: calls }), []);
+assert.deepEqual(shellCommands({ kind: 'append', entries: [...calls, shellCall('read', 'cat')] }), ['$ ls', '$ npm test', '$ git status']);
+
 const glyphs = [];
-const binaryContext = {
+const trailContext = {
   clearRect() { glyphs.length = 0; },
-  fillText(digit, x, y) { glyphs.push({ digit, x, y, alpha: this.globalAlpha, size: Number(this.font.match(/(\d+)px/)[1]) }); },
+  measureText(text) { return { width: text.length * 10 }; },
+  fillText(command, _x, y) { glyphs.push({ command, y, alpha: this.globalAlpha, size: Number(this.font.match(/([\d.]+)px/)[1]) }); },
 };
-const binaryHeight = 58;
-const binaryFrame = (time, height = binaryHeight) => {
-  paintBinary(binaryContext, 780, height, time);
-  assert.equal(binaryContext.globalAlpha, 1);
-  return glyphs.slice();
+const trail = [{ command: '$ git status', start: 0, lane: 0.14 }];
+const trailFrame = (time, still = false) => {
+  paintShellTrail(trailContext, 480, 34, trail, time, still);
+  assert.equal(trailContext.globalAlpha, 1);
+  return glyphs[0];
 };
-const far = binaryFrame(460)[0];
-const near = binaryFrame(3680)[0];
-const edge = binaryFrame(4554)[0];
-assert.ok(near.size > far.size && near.y > far.y && near.alpha > far.alpha, 'digits grow and brighten as they approach');
-assert.ok(edge.alpha < near.alpha * 0.2, 'digits fade before their trail restarts');
-assert.ok(glyphs[4].y < binaryHeight / 2, 'alternate trails move toward the upper edge');
-assert.ok(glyphs.every(({ digit, x, y, alpha }) => /^[01]$/.test(digit) && [x, y].every(Number.isFinite) && alpha < 0.6));
-assert.equal(binaryFrame(4599)[1].digit, binaryFrame(4601)[1].digit, 'visible tails keep their digit when the head wraps');
-assert.ok(binaryFrame(4554, 36).every(({ y, size }) => y >= size / 2 && y <= 36 - size / 2), 'compact digits stay within the canvas');
+const far = trailFrame(300);
+const near = trailFrame(2700);
+assert.equal(near.command, '$ git status');
+assert.ok(near.size > far.size && near.y < far.y && near.alpha > far.alpha);
+assert.ok(trailFrame(3800).alpha < near.alpha * 0.2);
+assert.equal(trailFrame(4000), undefined);
+assert.deepEqual(trailFrame(0, true), trailFrame(5000, true));
 
 const turnStart = { type: 'event', event: { type: 'turn/start' } };
 const turnEnd = { type: 'event', event: { type: 'turn/end' } };
@@ -293,13 +307,12 @@ const slider = dockNodes.find((node) => node.type === 'input' && node.props.type
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
 assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
-assert.equal(dockNodes.find((node) => node.props.className === 'ym-binary-toggle').props['aria-pressed'], true);
-assert.equal(dockNodes.find((node) => node.props.className === 'ym-binary').props['aria-hidden'], true);
+assert.equal(dockNodes.find((node) => node.props.className === 'ym-shell-trail').props['aria-hidden'], true);
 
 const useState = React.useState;
 const getItem = localStorage.getItem;
 try {
-  localStorage.getItem = (key) => ['youth-mode.bgm.mode', 'youth-mode.bgm.binary'].includes(key) ? 'off' : null;
+  localStorage.getItem = (key) => key === 'youth-mode.bgm.mode' ? 'off' : null;
   let firstState = true;
   const pausedClient = registered.factory((id) => ({
     ...require(id),
@@ -315,8 +328,6 @@ try {
   collect(pausedDock.component(pausedDock.options.inject('session')), pausedNodes);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-auto').props['aria-pressed'], false);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-track-mode').children[0], 'bgm.manual');
-  assert.equal(pausedNodes.find((node) => node.props.className === 'ym-binary-toggle').props['aria-pressed'], false);
-  assert.equal(pausedNodes.some((node) => node.props.className === 'ym-binary'), false);
   const playButton = pausedNodes.find((node) => node.props.className === 'ym-meter-play');
   assert.equal(playButton.type, 'button');
   assert.equal(playButton.props['aria-label'], 'bgm.play');
