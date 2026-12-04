@@ -78,21 +78,22 @@ window.__ModuleLoader__.load({
 .ym-shell-trail{position:absolute;inset:1px;overflow:hidden;border-radius:inherit;pointer-events:none;font:600 13px/1 var(--ym-mono);color:#bbfce0}
 .ym-shell-prompt{position:absolute;inset-inline-start:8%;inset-block-start:25%;opacity:.46}
 .ym-shell-flight{position:absolute;inset:0;transform-origin:50% 88%;transform:scale(var(--depth));opacity:var(--light)}
-.ym-shell-flight:nth-child(1){--x:7%;--y:15%;--depth:.92;--light:.68;--phase:-4.18s}
-.ym-shell-flight:nth-child(2){--x:68%;--y:9%;--depth:.78;--light:.55;--phase:-3.22s}
+.ym-shell-flight:nth-child(1){--x:7%;--y:15%;--label-width:43%;--depth:.92;--light:.68;--phase:-4.18s}
+.ym-shell-flight:nth-child(2){--end:9%;--y:9%;--label-width:43%;--depth:.78;--light:.55;--phase:-3.22s}
 .ym-shell-flight:nth-child(3){--x:27%;--y:59%;--depth:.68;--light:.48;--phase:-2.26s}
-.ym-shell-flight:nth-child(4){--x:65%;--y:46%;--depth:.54;--light:.42;--phase:-1.3s}
+.ym-shell-flight:nth-child(4){--end:12%;--y:46%;--depth:.54;--light:.42;--phase:-1.3s}
 .ym-shell-flight:nth-child(5){--x:38%;--y:16%;--depth:.33;--light:.28;--phase:-.34s}
-.ym-shell-command{position:absolute;inset-inline-start:var(--x);inset-block-start:var(--y);max-inline-size:23%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(11px,3.4cqi,16px);text-shadow:0 1px 3px #051413,0 0 8px #71f7b76b}
+.ym-shell-command{position:absolute;inset-inline-start:var(--x,auto);inset-inline-end:var(--end,auto);inset-block-start:var(--y);max-inline-size:var(--label-width,34%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(11px,3.4cqi,16px);text-shadow:0 1px 3px #051413,0 0 8px #71f7b76b}
+.ym-shell-command[data-compact]{font-size:clamp(11px,3cqi,14px)}
 .ym-shell-trail:not([data-flight]) .ym-shell-flight:nth-child(-n+2){transform:none}
 @container ym-meter (max-width:284px){
   .ym-shell-flight:nth-child(n+4){visibility:hidden}
-  .ym-shell-flight:nth-child(1){--x:6%;--phase:-4.1s}
-  .ym-shell-flight:nth-child(2){--x:66%;--phase:-2.5s}
+  .ym-shell-flight:nth-child(1){--x:6%;--label-width:48%;--phase:-4.1s}
+  .ym-shell-flight:nth-child(2){--end:6%;--phase:-2.5s}
   .ym-shell-flight:nth-child(3){--phase:-.9s}
-  .ym-shell-command{max-inline-size:28%;font-size:13px}
+  .ym-shell-command{font-size:12px}
 }
-.ym-shell-command::before{content:"";display:inline-block;vertical-align:middle;inline-size:.6em;block-size:1px;margin-inline-end:.25em;background:#70d9ba91}
+@container ym-meter (min-width:285px){.ym-shell-command::before{content:"";display:inline-block;vertical-align:middle;inline-size:.6em;block-size:1px;margin-inline-end:.25em;background:#70d9ba91}}
 @media (prefers-reduced-motion:no-preference){.ym-shell-trail[data-flight] .ym-shell-flight{animation:ym-shell-flight 4.8s linear var(--phase) infinite}}
 @keyframes ym-shell-flight{
   0%{transform:scale(.18);opacity:0}
@@ -308,28 +309,54 @@ window.__ModuleLoader__.load({
 
     const SHELL_PROGRAMS = new Set('awk bash bun cargo chmod cmp cp curl diff docker du echo file find gh git go head jq ls mkdir mv node npm pnpm printf pwd python python3 rg sed sh sort tail tar test tsc uv wc xargs yarn'.split(' '));
     const SHELL_SUBCOMMANDS = {
-      cargo: ['build', 'check', 'test'], gh: ['api', 'run'],
+      cargo: ['build', 'check', 'test'], gh: ['api', 'release', 'run'],
       git: ['add', 'branch', 'commit', 'diff', 'fetch', 'log', 'pull', 'push', 'show', 'status'],
-      go: ['build', 'test'], node: ['--check', '--version'],
-      npm: ['install', 'pack', 'run', 'test', 'view'], pnpm: ['install', 'run', 'test'],
+      go: ['build', 'test'], npm: ['install', 'pack', 'run', 'test', 'view'], pnpm: ['build', 'install', 'run', 'test'],
     };
+    const SHELL_FLAGS = {
+      bash: ['-c', '-lc', '-n'], cargo: ['--release'], curl: ['-fsS', '-fsSL', '-I', '-L', '--head', '--silent'],
+      git: ['-A', '-b', '-s', '-sb', '--all', '--branch', '--cached', '--check', '--name-only', '--oneline', '--short', '--stat'],
+      node: ['--check', '--version', '-e', '--input-type=module'], npm: ['--dry-run'], pnpm: ['--frozen-lockfile'],
+      python: ['-', '--version'], python3: ['-', '--version'],
+      rg: ['-i', '-l', '-n', '-in', '--files', '--hidden', '--line-number'], tar: ['-tf', '-tzf', '-xOf', '-xOzf'],
+    };
+    const SHELL_SCRIPTS = new Set(['build', 'dev', 'format', 'lint', 'pack:release', 'test', 'typecheck']);
+    const SHELL_FILES = new Set(['README.md', 'client.js', 'index.js', 'index.ts', 'package.json', 'tsconfig.json', 'go.mod', 'Cargo.toml']);
 
     function shellLabel(args) {
       try {
         const { command } = typeof args === 'string' ? JSON.parse(args) : args ?? {};
-        if (typeof command !== 'string') return '$ bash …';
-        const body = command.trim().replace(/^set -[euox]+(?: pipefail)?[ \t]*\r?\n/, '').trimStart();
-        const firstLine = body.split(/\r?\n/, 1)[0].trimEnd();
-        const [program, subcommand, extra, remaining] = firstLine.split(/[ \t]+/, 4);
-        // Only copy recognized executable, subcommand, and fixed flag names into the decoration.
-        if (!SHELL_PROGRAMS.has(program)) return '$ bash …';
-        const known = SHELL_SUBCOMMANDS[program]?.includes(subcommand) || (program === 'ls' && /^-[alh]{1,3}$/.test(subcommand));
-        const commonScript = (program === 'npm' || program === 'pnpm') && subcommand === 'run' && ['build', 'lint', 'test', 'dev'].includes(extra);
-        const abbreviated = body !== firstLine || (subcommand && (!known || (commonScript ? remaining : extra)));
-        const suffix = abbreviated ? ' …' : '';
-        return `$ ${program}${known ? ` ${subcommand}` : ''}${commonScript ? ` ${extra}` : ''}${suffix}`;
+        if (typeof command !== 'string') return '$ bash';
+        const body = command.trimStart().replace(/^set -[euox]+(?: pipefail)?[ \t]*(?:\r?\n|;|&&)\s*/, '');
+        const firstLine = body.split(/\r?\n/, 1)[0].trimEnd()
+          .replace(/^(?:[A-Za-z_]\w*=[\w./:+-]*[ \t]+)+/, '');
+        const [program, ...words] = firstLine.split(/[ \t]+/, 5);
+        // Stop at the first operand we cannot safely display.
+        if (!SHELL_PROGRAMS.has(program)) return '$ bash';
+        const label = [program];
+        const subcommand = words[0];
+        const packageScript = (program === 'npm' || program === 'pnpm') && subcommand === 'run';
+        const acceptsFiles = (program === 'git' && (subcommand === 'add' || subcommand === 'diff'))
+          || (program === 'node' && subcommand === '--check');
+        let filesOnly = false;
+        for (const [index, word] of words.entries()) {
+          if (!filesOnly && word === '--' && acceptsFiles) {
+            filesOnly = true;
+            continue;
+          }
+          const knownWord = !filesOnly && (SHELL_FLAGS[program]?.includes(word)
+            || (index === 0 && SHELL_SUBCOMMANDS[program]?.includes(word))
+            || (program === 'gh' && index === 1 && ['run', 'release'].includes(subcommand) && ['list', 'view', 'watch'].includes(word))
+            || (program === 'go' && index === 1 && subcommand === 'test' && word === './...')
+            || (program === 'ls' && /^-[alh]{1,3}$/.test(word))
+            || (packageScript && index === 1 && SHELL_SCRIPTS.has(word)));
+          if (knownWord || (acceptsFiles && index > 0 && SHELL_FILES.has(word))) {
+            label.push(word);
+          } else break;
+        }
+        return `$ ${label.join(' ')}`;
       } catch {
-        return '$ bash …';
+        return '$ bash';
       }
     }
 
@@ -959,7 +986,7 @@ window.__ModuleLoader__.load({
               'data-flight': isPlaying && meterState !== 'muted' && !reducedMotion && flights.length ? '' : undefined,
             }, flights.length
               ? flights.map((command, lane) => h('span', { className: 'ym-shell-flight', key: lane },
-                  h('span', { className: 'ym-shell-command' }, command)))
+                  h('span', { className: 'ym-shell-command', 'data-compact': command.length > 20 ? '' : undefined }, command)))
               : h('span', { className: 'ym-shell-prompt' }, '$ _')),
             meterState && h('div', { className: 'ym-meter-state' },
               meterState === 'paused'

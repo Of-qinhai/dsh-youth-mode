@@ -202,14 +202,28 @@ for (let beat = 0; beat < 8; beat += 1) {
 }
 
 assert.equal(shellLabel(JSON.stringify({ command: 'git status' })), '$ git status');
-assert.equal(shellLabel({ command: '  npm test --private-value' }), '$ npm test …');
-assert.equal(shellLabel({ command: 'curl https://example.com/private' }), '$ curl …');
-assert.equal(shellLabel({ command: 'ls -la /private' }), '$ ls -la …');
+assert.equal(shellLabel({ command: '  npm test --private-value' }), '$ npm test');
+assert.equal(shellLabel({ command: 'curl https://example.com/private' }), '$ curl');
+assert.equal(shellLabel({ command: 'ls -la /private' }), '$ ls -la');
 assert.equal(shellLabel({ command: 'set -euo pipefail\nnpm run build' }), '$ npm run build');
-assert.equal(shellLabel({ command: 'npm run internal-secret' }), '$ npm run …');
-assert.equal(shellLabel({ command: 'git\nstatus' }), '$ git …');
-assert.equal(shellLabel({ command: '<script>unknown</script>' }), '$ bash …');
-assert.equal(shellLabel('{invalid'), '$ bash …');
+assert.equal(shellLabel({ command: 'npm run internal-secret' }), '$ npm run');
+assert.equal(shellLabel({ command: 'git\nstatus' }), '$ git');
+assert.equal(shellLabel({ command: '<script>unknown</script>' }), '$ bash');
+assert.equal(shellLabel('{invalid'), '$ bash');
+assert.equal(shellLabel({ command: 'git add -- client.js package.json' }), '$ git add client.js package.json');
+assert.equal(shellLabel({ command: 'git add ./private-client.js' }), '$ git add');
+assert.equal(shellLabel({ command: 'git diff -- package.json --check' }), '$ git diff package.json');
+assert.equal(shellLabel({ command: 'git branch status' }), '$ git branch');
+assert.equal(shellLabel({ command: 'npm view test' }), '$ npm view');
+assert.equal(shellLabel({ command: 'gh api release' }), '$ gh api');
+assert.equal(shellLabel({ command: 'gh run view 1234' }), '$ gh run view');
+assert.equal(shellLabel({ command: 'git diff --check' }), '$ git diff --check');
+assert.equal(shellLabel({ command: 'git status -sb' }), '$ git status -sb');
+assert.equal(shellLabel({ command: 'set -euo pipefail; node --check client.js' }), '$ node --check client.js');
+assert.equal(shellLabel({ command: 'npm run pack:release' }), '$ npm run pack:release');
+assert.equal(shellLabel({ command: 'ACCESS_TOKEN=private git status -sb' }), '$ git status -sb');
+assert.equal(shellLabel({ command: "python3 - <<'PY'\nsecret = 123\nPY" }), '$ python3 -');
+assert.equal(shellLabel({ command: 'curl -fsSL -H "Authorization: Bearer private" https://example.com/private' }), '$ curl -fsSL');
 const shellCall = (name, command) => ({ type: 'event', event: { type: 'tool/call', data: { name, arguments: JSON.stringify({ command }) } } });
 const calls = ['pwd', 'ls', 'npm test', 'git status'].map((command) => shellCall('bash', command));
 assert.deepEqual(shellCommands([]), []);
