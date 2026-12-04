@@ -22,7 +22,7 @@ You can also ask DSH to install and enable `@ohmynpm/dsh-youth-mode`. To install
   - Play, pause, or choose a track to take manual control. Use the play button in the spectrum to resume from the same position.
   - Click **Auto** to return to conversation-driven playback. During an idle conversation, the player fades out and waits for activity.
 - **Music bar**: a 28-column spectrum and a translucent playback meter behind the track name. The track card shows Auto or Manual mode plus elapsed and total time once the audio loads. The bottom rows breathe in cyan during standby and ice blue when paused. During audible playback the columns follow the audio.
-- **Terminal background**: short summaries of live Bash calls rise behind the spectrum, growing and fading like lines in a terminal. Bass hits briefly speed up the scroll. Reduced motion displays the summaries in place.
+- **Terminal background**: short Bash summaries rise through the spectrum, growing and fading like lines in a terminal. Bass hits briefly speed up the scroll. The latest Bash summary in the loaded conversation stays visible between calls. With reduced motion, it updates in place.
 
 ## Music and configuration
 

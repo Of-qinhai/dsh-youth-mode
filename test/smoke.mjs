@@ -210,11 +210,11 @@ assert.equal(shellLabel({ command: 'npm run internal-secret' }), '$ npm run …'
 assert.equal(shellLabel({ command: 'git\nstatus' }), '$ git …');
 assert.equal(shellLabel({ command: '<script>unknown</script>' }), '$ bash …');
 assert.equal(shellLabel('{invalid'), '$ bash …');
-const shellCall = (name, command) => ({ event: { type: 'tool/call', data: { name, arguments: { command } } } });
+const shellCall = (name, command) => ({ type: 'event', event: { type: 'tool/call', data: { name, arguments: JSON.stringify({ command }) } } });
 const calls = ['pwd', 'ls', 'npm test', 'git status'].map((command) => shellCall('bash', command));
-assert.deepEqual(shellCommands({ kind: 'replace', entries: calls }), []);
-assert.deepEqual(shellCommands({ kind: 'prepend', entries: calls }), []);
-assert.deepEqual(shellCommands({ kind: 'append', entries: [...calls, shellCall('read', 'cat')] }), ['$ ls', '$ npm test', '$ git status']);
+assert.deepEqual(shellCommands([]), []);
+assert.deepEqual(shellCommands([...calls, shellCall('read', 'cat')]), ['$ ls', '$ npm test', '$ git status']);
+assert.deepEqual(shellCommands([...calls, shellCall('read', 'cat')], 1), ['$ git status']);
 
 const glyphs = [];
 const trailContext = {
@@ -223,8 +223,8 @@ const trailContext = {
   fillText(command, _x, y) { glyphs.push({ command, y, alpha: this.globalAlpha, size: Number(this.font.match(/([\d.]+)px/)[1]) }); },
 };
 const trail = [{ command: '$ git status', start: 0, lane: 0.14 }];
-const trailFrame = (time, still = false) => {
-  paintShellTrail(trailContext, 480, 34, trail, time, still);
+const trailFrame = (time, still = false, trails = trail, latest = '$ git status') => {
+  paintShellTrail(trailContext, 480, 34, trails, time, still, latest);
   assert.equal(trailContext.globalAlpha, 1);
   return glyphs[0];
 };
@@ -235,6 +235,8 @@ assert.ok(near.size > far.size && near.y < far.y && near.alpha > far.alpha);
 assert.ok(trailFrame(3800).alpha < near.alpha * 0.2);
 assert.equal(trailFrame(4000), undefined);
 assert.deepEqual(trailFrame(0, true), trailFrame(5000, true));
+assert.equal(trailFrame(5000, false, [], '$ npm test').command, '$ npm test');
+assert.equal(trailFrame(0, false, [], '').command, '$ _');
 
 const turnStart = { type: 'event', event: { type: 'turn/start' } };
 const turnEnd = { type: 'event', event: { type: 'turn/end' } };
@@ -332,6 +334,8 @@ try {
   assert.equal(playButton.type, 'button');
   assert.equal(playButton.props['aria-label'], 'bgm.play');
   assert.equal(typeof playButton.props.onClick, 'function');
+  const meterLayers = pausedNodes.find((node) => node.props.className === 'ym-meter').children;
+  assert.deepEqual(meterLayers.map(({ props }) => props.className), ['ym-spectrum', 'ym-shell-trail', 'ym-meter-state']);
 } finally {
   localStorage.getItem = getItem;
 }

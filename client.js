@@ -308,29 +308,36 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function shellCommands(change) {
-      if (change?.kind !== 'append') return [];
-      return change.entries
-        .filter(({ event }) => event.type === 'tool/call' && event.data?.name === 'bash')
-        .slice(-3)
-        .map(({ event }) => shellLabel(event.data.arguments));
+    function shellCommands(entries, limit = 3) {
+      const commands = [];
+      for (let index = entries.length - 1; index >= 0 && commands.length < limit; index -= 1) {
+        const event = entryEvent(entries[index]);
+        if (event?.type === 'tool/call' && event.data?.name === 'bash') {
+          commands.unshift(shellLabel(event.data.arguments));
+        }
+      }
+      return commands;
     }
 
-    function paintShellTrail(context, width, height, trails, elapsed, still) {
+    function paintShellTrail(context, width, height, trails, elapsed, reducedMotion, latest) {
       context.clearRect(0, 0, width, height);
-      context.fillStyle = '#9af5c4';
+      context.fillStyle = '#a8f7cd';
       context.textBaseline = 'middle';
-      const visible = still || width < 360 ? trails.slice(-1) : trails;
+      context.shadowColor = '#071414';
+      context.shadowBlur = 4;
+      const still = reducedMotion || trails.length === 0;
+      const visible = still ? [{ command: latest || '$ _', start: 0, lane: 0.09 }]
+        : width < 360 ? trails.slice(-1) : trails;
       for (const { command, start, lane } of visible) {
-        const progress = still ? 0.53 : (elapsed - start) / SHELL_TRAIL_MS;
+        const progress = still ? 0.64 : (elapsed - start) / SHELL_TRAIL_MS;
         if (progress <= 0 || progress >= 1) continue;
         const scale = 1 / (1 - progress * 0.5);
         const size = 9 + 5 * scale;
         const edgeFade = Math.min(1, progress * 5, (1 - progress) * 4);
         const x = width * (visible.length === 1 ? 0.09 : lane) - width * progress * 0.05;
         const y = height - size / 2 - (height - size) * progress;
-        context.globalAlpha = (still ? 0.31 : 0.65) * edgeFade;
-        context.font = `600 ${size}px ui-monospace, monospace`;
+        context.globalAlpha = (still ? (latest ? 0.62 : 0.42) : 0.88) * edgeFade;
+        context.font = `600 ${still ? 13 : size}px ui-monospace, monospace`;
         const budget = visible.length === 1 ? width - x - 6 : width * 0.26;
         let label = command;
         while (label.length > 1 && context.measureText(label).width > budget) {
@@ -683,8 +690,9 @@ window.__ModuleLoader__.load({
         let nextLine = 0;
         let last = 0;
         let frame = null;
-        let expiry;
-        let revision = source.getSnapshot().revision;
+        const initial = source.getSnapshot();
+        let revision = initial.revision;
+        let latest = shellCommands(initial.entries, 1)[0];
         const paint = () => {
           const width = canvas.clientWidth;
           const height = canvas.clientHeight;
@@ -696,7 +704,7 @@ window.__ModuleLoader__.load({
             canvas.height = pixelsHigh;
           }
           context.setTransform(dpr, 0, 0, dpr, 0, 0);
-          paintShellTrail(context, width, height, trails, elapsed, reducedMotion);
+          paintShellTrail(context, width, height, trails, elapsed, reducedMotion, latest);
         };
         const addLine = (command) => {
           trails = [...trails, { command, start: elapsed, lane: SHELL_LANES[count++ % SHELL_LANES.length] }].slice(-3);
@@ -719,30 +727,34 @@ window.__ModuleLoader__.load({
           const snapshot = source.getSnapshot();
           if (snapshot.revision === revision) return;
           revision = snapshot.revision;
-          const commands = shellCommands(snapshot.change);
-          if (!commands.length) return;
-          if (reducedMotion) {
-            for (const command of commands) addLine(command);
-            paint();
-            clearTimeout(expiry);
-            expiry = setTimeout(() => {
-              trails = [];
+          const change = snapshot.change;
+          if (change?.kind === 'append') {
+            const commands = shellCommands(change.entries);
+            if (!commands.length) return;
+            latest = commands.at(-1);
+            if (reducedMotion) {
               paint();
-            }, SHELL_TRAIL_MS);
-          } else {
+              return;
+            }
             pending = [...pending, ...commands].slice(-3);
             if (frame === null) {
               last = performance.now();
               frame = requestAnimationFrame(update);
             }
+          } else if (!change || change.kind === 'replace' || (change.kind === 'prepend' && !latest)) {
+            latest = shellCommands(snapshot.entries, 1)[0];
+            trails = [];
+            pending = [];
+            nextLine = elapsed;
+            paint();
           }
         });
+        paint();
         const sizes = new ResizeObserver(paint);
         sizes.observe(canvas);
         return () => {
           unsubscribe();
           sizes.disconnect();
-          clearTimeout(expiry);
           if (frame !== null) cancelAnimationFrame(frame);
           context.clearRect(0, 0, canvas.width, canvas.height);
         };
@@ -1009,8 +1021,8 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'ym-foot' },
           h('div', { className: 'ym-meter', 'data-state': meterState },
-            h('canvas', { className: 'ym-shell-trail', ref: shellCanvasRef, 'aria-hidden': true }),
             h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
+            h('canvas', { className: 'ym-shell-trail', ref: shellCanvasRef, 'aria-hidden': true }),
             meterState && h('div', { className: 'ym-meter-state' },
               meterState === 'paused'
                 ? h('button', {
