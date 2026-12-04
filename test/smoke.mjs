@@ -163,7 +163,7 @@ const clientCtx = {
 };
 client.apply(clientCtx);
 
-const { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintShellTrail, shellCommands, shellLabel, formatTrackTime, nextTrack } = client.__test;
+const { summarize, playbackActivity, updateMeterBand, spectrumTarget, shellFlights, shellCommands, shellLabel, formatTrackTime, nextTrack } = client.__test;
 assert.equal(formatTrackTime(0), '0:00');
 assert.equal(formatTrackTime(57.99), '0:57');
 assert.equal(formatTrackTime(274), '4:34');
@@ -216,27 +216,9 @@ assert.deepEqual(shellCommands([]), []);
 assert.deepEqual(shellCommands([...calls, shellCall('read', 'cat')]), ['$ ls', '$ npm test', '$ git status']);
 assert.deepEqual(shellCommands([...calls, shellCall('read', 'cat')], 1), ['$ git status']);
 
-const glyphs = [];
-const trailContext = {
-  clearRect() { glyphs.length = 0; },
-  measureText(text) { return { width: text.length * 10 }; },
-  fillText(command, _x, y) { glyphs.push({ command, y, alpha: this.globalAlpha, size: Number(this.font.match(/([\d.]+)px/)[1]) }); },
-};
-const trail = [{ command: '$ git status', start: 0, lane: 0.14 }];
-const trailFrame = (time, still = false, trails = trail, latest = '$ git status') => {
-  paintShellTrail(trailContext, 480, 34, trails, time, still, latest);
-  assert.equal(trailContext.globalAlpha, 1);
-  return glyphs[0];
-};
-const far = trailFrame(300);
-const near = trailFrame(2700);
-assert.equal(near.command, '$ git status');
-assert.ok(near.size > far.size && near.y < far.y && near.alpha > far.alpha);
-assert.ok(trailFrame(3800).alpha < near.alpha * 0.2);
-assert.equal(trailFrame(4000), undefined);
-assert.deepEqual(trailFrame(0, true), trailFrame(5000, true));
-assert.equal(trailFrame(5000, false, [], '$ npm test').command, '$ npm test');
-assert.equal(trailFrame(0, false, [], '').command, '$ _');
+assert.deepEqual(shellFlights([shellCall('read', 'private')]), []);
+assert.deepEqual(shellFlights([shellCall('bash', 'pwd')]), Array(5).fill('$ pwd'));
+assert.deepEqual(shellFlights(calls), ['$ git status', '$ npm test', '$ ls', '$ pwd', '$ git status']);
 
 const turnStart = { type: 'event', event: { type: 'turn/start' } };
 const turnEnd = { type: 'event', event: { type: 'turn/end' } };
@@ -309,7 +291,10 @@ const slider = dockNodes.find((node) => node.type === 'input' && node.props.type
 assert.ok(slider, 'playlist contains a native volume slider');
 assert.equal(slider.props.value, 45, 'volume starts at the default before config arrives');
 assert.ok(dockNodes.some((node) => node.type === 'label' && node.props.htmlFor === slider.props.id));
-assert.equal(dockNodes.find((node) => node.props.className === 'ym-shell-trail').props['aria-hidden'], true);
+const shellField = dockNodes.find((node) => node.props.className === 'ym-shell-trail');
+assert.equal(shellField.type, 'div');
+assert.equal(shellField.props['aria-hidden'], true);
+assert.equal(shellField.children[0].children[0], '$ _');
 
 const useState = React.useState;
 const getItem = localStorage.getItem;
@@ -327,7 +312,9 @@ try {
   pausedClient.apply(clientCtx);
   const pausedDock = slotRegistrations.at(-1);
   const pausedNodes = [];
-  collect(pausedDock.component(pausedDock.options.inject('session')), pausedNodes);
+  const pausedProps = pausedDock.options.inject('session');
+  const pausedSource = { ...pausedProps.source, getSnapshot: () => ({ entries: calls }) };
+  collect(pausedDock.component({ ...pausedProps, source: pausedSource }), pausedNodes);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-auto').props['aria-pressed'], false);
   assert.equal(pausedNodes.find((node) => node.props.className === 'ym-track-mode').children[0], 'bgm.manual');
   const playButton = pausedNodes.find((node) => node.props.className === 'ym-meter-play');
@@ -336,6 +323,8 @@ try {
   assert.equal(typeof playButton.props.onClick, 'function');
   const meterLayers = pausedNodes.find((node) => node.props.className === 'ym-meter').children;
   assert.deepEqual(meterLayers.map(({ props }) => props.className), ['ym-spectrum', 'ym-shell-trail', 'ym-meter-state']);
+  assert.equal(meterLayers[1].props['data-flight'], undefined);
+  assert.equal(pausedNodes.filter(({ props }) => props.className === 'ym-shell-command').length, 5);
 } finally {
   localStorage.getItem = getItem;
 }

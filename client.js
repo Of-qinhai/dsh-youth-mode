@@ -14,8 +14,7 @@ window.__ModuleLoader__.load({
     const API = '/api/youth-mode-bgm';
     const MODE_KEY = 'youth-mode.bgm.mode';
     const VOLUME_KEY = 'youth-mode.bgm.volume';
-    const SHELL_TRAIL_MS = 3900;
-    const SHELL_LANES = [0.09, 0.68, 0.38];
+    const SHELL_FLIGHTS = 5;
     // Keep the audio element and track position across dock remounts.
     const bgm = { audio: null, graph: null, loaded: false, trackName: '', trackId: null };
     const PLAYLIST_REFRESH_MS = 10000;
@@ -74,9 +73,35 @@ window.__ModuleLoader__.load({
 /* Match the built-in Tasks card on the same composer sizing axis. */
 .ym-music{--ym-accent:#8ff8be;--ym-muted:#92a3ad;--ym-dock-inset:var(--dsh-composer-dock-inset,8px);box-sizing:border-box;inline-size:max(0px,calc(100% - 2 * var(--dsh-composer-side-clearance,16px) - 4 * var(--ym-dock-inset)));max-inline-size:calc(var(--dsh-composer-card-max-width,852px) - 4 * var(--ym-dock-inset));min-inline-size:0;margin-inline:auto;container:ym-music / inline-size;color:#e5edf3;color-scheme:dark;font-family:system-ui,sans-serif;--ym-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .ym-foot{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;padding:7px;border:1px solid #304349;border-radius:12px;background:linear-gradient(160deg,#162529,#0e161a 72%);box-shadow:0 3px 9px #08141720,inset 0 1px #d6fffa0b;font-size:12px}
-.ym-meter{position:relative;min-inline-size:0;border-radius:7px;background:#0a1317}
+.ym-meter{position:relative;min-inline-size:0;container:ym-meter / inline-size;border-radius:7px;background:#0a1317}
 .ym-spectrum{position:relative;box-sizing:border-box;display:block;inline-size:100%;block-size:48px;min-inline-size:0;padding:6px 10px;border:1px solid #2b4247;border-radius:7px;background:none;contain:paint}
-.ym-shell-trail{position:absolute;inset:7px 11px;inline-size:calc(100% - 22px);block-size:calc(100% - 14px);pointer-events:none}
+.ym-shell-trail{position:absolute;inset:1px;overflow:hidden;border-radius:inherit;pointer-events:none;font:600 13px/1 var(--ym-mono);color:#bbfce0}
+.ym-shell-prompt{position:absolute;inset-inline-start:8%;inset-block-start:25%;opacity:.46}
+.ym-shell-flight{position:absolute;inset:0;transform-origin:50% 88%;transform:scale(var(--depth));opacity:var(--light)}
+.ym-shell-flight:nth-child(1){--x:7%;--y:15%;--depth:.92;--light:.68;--phase:-4.18s}
+.ym-shell-flight:nth-child(2){--x:68%;--y:9%;--depth:.78;--light:.55;--phase:-3.22s}
+.ym-shell-flight:nth-child(3){--x:27%;--y:59%;--depth:.68;--light:.48;--phase:-2.26s}
+.ym-shell-flight:nth-child(4){--x:65%;--y:46%;--depth:.54;--light:.42;--phase:-1.3s}
+.ym-shell-flight:nth-child(5){--x:38%;--y:16%;--depth:.33;--light:.28;--phase:-.34s}
+.ym-shell-command{position:absolute;inset-inline-start:var(--x);inset-block-start:var(--y);max-inline-size:23%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(11px,3.4cqi,16px);text-shadow:0 1px 3px #051413,0 0 8px #71f7b76b}
+.ym-shell-trail:not([data-flight]) .ym-shell-flight:nth-child(-n+2){transform:none}
+@container ym-meter (max-width:284px){
+  .ym-shell-flight:nth-child(n+4){visibility:hidden}
+  .ym-shell-flight:nth-child(1){--x:6%;--phase:-4.1s}
+  .ym-shell-flight:nth-child(2){--x:66%;--phase:-2.5s}
+  .ym-shell-flight:nth-child(3){--phase:-.9s}
+  .ym-shell-command{max-inline-size:28%;font-size:13px}
+}
+.ym-shell-command::before{content:"";display:inline-block;vertical-align:middle;inline-size:.6em;block-size:1px;margin-inline-end:.25em;background:#70d9ba91}
+@media (prefers-reduced-motion:no-preference){.ym-shell-trail[data-flight] .ym-shell-flight{animation:ym-shell-flight 4.8s linear var(--phase) infinite}}
+@keyframes ym-shell-flight{
+  0%{transform:scale(.18);opacity:0}
+  18%{transform:scale(.27);opacity:.34}
+  46%{transform:scale(.47);opacity:.58}
+  72%{transform:scale(.79);opacity:.82}
+  87%{transform:scale(1.04);opacity:.9}
+  100%{transform:scale(1.34);opacity:0}
+}
 .ym-meter-state{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .ym-meter-badge{padding:4px 9px;border:1px solid #3b5056;border-radius:6px;background:#0d1a20;color:#becfd3;font-size:11px;font-weight:600;line-height:1.3}
 .ym-meter[data-state=standby] .ym-meter-badge{border-color:#3d6378;color:#a9dff4}
@@ -319,33 +344,9 @@ window.__ModuleLoader__.load({
       return commands;
     }
 
-    function paintShellTrail(context, width, height, trails, elapsed, reducedMotion, latest) {
-      context.clearRect(0, 0, width, height);
-      context.fillStyle = '#a8f7cd';
-      context.textBaseline = 'middle';
-      context.shadowColor = '#071414';
-      context.shadowBlur = 4;
-      const still = reducedMotion || trails.length === 0;
-      const visible = still ? [{ command: latest || '$ _', start: 0, lane: 0.09 }]
-        : width < 360 ? trails.slice(-1) : trails;
-      for (const { command, start, lane } of visible) {
-        const progress = still ? 0.64 : (elapsed - start) / SHELL_TRAIL_MS;
-        if (progress <= 0 || progress >= 1) continue;
-        const scale = 1 / (1 - progress * 0.5);
-        const size = 9 + 5 * scale;
-        const edgeFade = Math.min(1, progress * 5, (1 - progress) * 4);
-        const x = width * (visible.length === 1 ? 0.09 : lane) - width * progress * 0.05;
-        const y = height - size / 2 - (height - size) * progress;
-        context.globalAlpha = (still ? (latest ? 0.62 : 0.42) : 0.88) * edgeFade;
-        context.font = `600 ${still ? 13 : size}px ui-monospace, monospace`;
-        const budget = visible.length === 1 ? width - x - 6 : width * 0.26;
-        let label = command;
-        while (label.length > 1 && context.measureText(label).width > budget) {
-          label = `${label.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
-        }
-        if (context.measureText(label).width <= budget) context.fillText(label, x, y);
-      }
-      context.globalAlpha = 1;
+    function shellFlights(entries) {
+      const recent = shellCommands(entries, SHELL_FLIGHTS).reverse();
+      return recent.length ? Array.from({ length: SHELL_FLIGHTS }, (_, lane) => recent[lane % recent.length]) : [];
     }
 
     function paintSpectrum(context, bands, restingColor = null) {
@@ -444,6 +445,7 @@ window.__ModuleLoader__.load({
       const window_ = useEventWindow(source);
       const entries = window_.entries || [];
       const summary = useMemo(() => summarize(entries), [window_]);
+      const flights = useMemo(() => shellFlights(entries), [window_]);
       const draft = typeof props.useInput === 'function' ? props.useInput((state) => state?.draft ?? '') : '';
       const sending = typeof props.useInput === 'function' && props.useInput((state) => state?.phase === 'sending');
 
@@ -454,7 +456,6 @@ window.__ModuleLoader__.load({
       const [active, setActive] = useState(false);
       const [folderStatus, setFolderStatus] = useState('idle');
       const [savedVolume, setSavedVolume] = useState(readVolume);
-      const beatRef = useRef(-Infinity);
       const volume = savedVolume ?? config?.volume ?? 0.45;
       const volumeRef = useRef(volume);
       const fadeLevelRef = useRef(0);
@@ -466,7 +467,7 @@ window.__ModuleLoader__.load({
       const idleTimerRef = useRef(null);
       const fadeTimerRef = useRef(null);
       const canvasRef = useRef(null);
-      const shellCanvasRef = useRef(null);
+      const shellFieldRef = useRef(null);
       const progressRef = useRef(null);
       const trackTimeRef = useRef(null);
       const trackTriggerRef = useRef(null);
@@ -680,87 +681,6 @@ window.__ModuleLoader__.load({
       else if (!isPlaying && tracks.length > 0) meterState = auto ? 'standby' : 'paused';
 
       useEffect(() => {
-        const canvas = shellCanvasRef.current;
-        const context = canvas?.getContext('2d');
-        if (!context) return;
-        let trails = [];
-        let pending = [];
-        let count = 0;
-        let elapsed = 0;
-        let nextLine = 0;
-        let last = 0;
-        let frame = null;
-        const initial = source.getSnapshot();
-        let revision = initial.revision;
-        let latest = shellCommands(initial.entries, 1)[0];
-        const paint = () => {
-          const width = canvas.clientWidth;
-          const height = canvas.clientHeight;
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const pixelsWide = Math.round(width * dpr);
-          const pixelsHigh = Math.round(height * dpr);
-          if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
-            canvas.width = pixelsWide;
-            canvas.height = pixelsHigh;
-          }
-          context.setTransform(dpr, 0, 0, dpr, 0, 0);
-          paintShellTrail(context, width, height, trails, elapsed, reducedMotion, latest);
-        };
-        const addLine = (command) => {
-          trails = [...trails, { command, start: elapsed, lane: SHELL_LANES[count++ % SHELL_LANES.length] }].slice(-3);
-        };
-        const update = (now) => {
-          frame = null;
-          const boost = 0.85 * Math.max(0, 1 - (now - beatRef.current) / 180);
-          const delta = Math.max(0, now - last);
-          elapsed += delta + Math.min(delta, 32) * boost;
-          last = now;
-          trails = trails.filter(({ start }) => elapsed - start < SHELL_TRAIL_MS);
-          if (pending.length && elapsed >= nextLine) {
-            addLine(pending.shift());
-            nextLine = elapsed + (canvas.clientWidth < 360 ? 1450 : 900);
-          }
-          paint();
-          if (trails.length || pending.length) frame = requestAnimationFrame(update);
-        };
-        const unsubscribe = source.subscribe(() => {
-          const snapshot = source.getSnapshot();
-          if (snapshot.revision === revision) return;
-          revision = snapshot.revision;
-          const change = snapshot.change;
-          if (change?.kind === 'append') {
-            const commands = shellCommands(change.entries);
-            if (!commands.length) return;
-            latest = commands.at(-1);
-            if (reducedMotion) {
-              paint();
-              return;
-            }
-            pending = [...pending, ...commands].slice(-3);
-            if (frame === null) {
-              last = performance.now();
-              frame = requestAnimationFrame(update);
-            }
-          } else if (!change || change.kind === 'replace' || (change.kind === 'prepend' && !latest)) {
-            latest = shellCommands(snapshot.entries, 1)[0];
-            trails = [];
-            pending = [];
-            nextLine = elapsed;
-            paint();
-          }
-        });
-        paint();
-        const sizes = new ResizeObserver(paint);
-        sizes.observe(canvas);
-        return () => {
-          unsubscribe();
-          sizes.disconnect();
-          if (frame !== null) cancelAnimationFrame(frame);
-          context.clearRect(0, 0, canvas.width, canvas.height);
-        };
-      }, [reducedMotion, source]);
-
-      useEffect(() => {
         const context = canvasRef.current?.getContext('2d');
         if (!context) return;
         const bands = Array.from({ length: SPECTRUM_BANDS }, () => ({ level: 0, peak: 0, holdUntil: 0 }));
@@ -786,12 +706,21 @@ window.__ModuleLoader__.load({
         if (bgm.audio && !bgm.audio.paused) connectSpectrum(bgm.audio);
 
         let lastFrame = performance.now();
+        let lastBeat = -Infinity;
+        let flightRate = 1;
         let frame;
+        const setFlightRate = (rate) => {
+          if (rate === flightRate) return;
+          flightRate = rate;
+          const animations = shellFieldRef.current?.getAnimations?.({ subtree: true }) ?? [];
+          for (const animation of animations) animation.updatePlaybackRate?.(rate);
+        };
         const update = (now) => {
           frame = requestAnimationFrame(update);
           const elapsed = now - lastFrame;
           if (elapsed < 16) return;
           lastFrame = now;
+          setFlightRate(now - lastBeat < 150 ? 1.75 : 1);
           const graph = bgm.graph;
           if (!graph?.analyser || graph.context.state !== 'running' || bgm.audio.paused || bgm.audio.volume < 0.008) {
             if (bands.some(({ peak }) => peak > 0)) {
@@ -810,13 +739,16 @@ window.__ModuleLoader__.load({
             for (let bin = start; bin < end; bin += 1) peak = Math.max(peak, spectrum[bin]);
             const meter = bands[band];
             const target = spectrumTarget(meter, peak, band, elapsed);
-            if (band < BASS_BANDS && target - meter.level >= 4 && now - beatRef.current > 220) beatRef.current = now;
+            if (band < BASS_BANDS && target - meter.level >= 4 && now - lastBeat > 220) lastBeat = now;
             updateMeterBand(meter, target, now, elapsed);
           }
           paintSpectrum(context, bands);
         };
         frame = requestAnimationFrame(update);
-        return () => cancelAnimationFrame(frame);
+        return () => {
+          cancelAnimationFrame(frame);
+          setFlightRate(1);
+        };
       }, [isPlaying, meterState, reducedMotion, track.id]);
 
       useEffect(
@@ -1022,7 +954,13 @@ window.__ModuleLoader__.load({
           { className: 'ym-foot' },
           h('div', { className: 'ym-meter', 'data-state': meterState },
             h('canvas', { className: 'ym-spectrum', ref: canvasRef, width: SPECTRUM_BANDS * 42, height: 112, 'aria-hidden': true }),
-            h('canvas', { className: 'ym-shell-trail', ref: shellCanvasRef, 'aria-hidden': true }),
+            h('div', {
+              className: 'ym-shell-trail', ref: shellFieldRef, 'aria-hidden': true,
+              'data-flight': isPlaying && meterState !== 'muted' && !reducedMotion && flights.length ? '' : undefined,
+            }, flights.length
+              ? flights.map((command, lane) => h('span', { className: 'ym-shell-flight', key: lane },
+                  h('span', { className: 'ym-shell-command' }, command)))
+              : h('span', { className: 'ym-shell-prompt' }, '$ _')),
             meterState && h('div', { className: 'ym-meter-state' },
               meterState === 'paused'
                 ? h('button', {
@@ -1059,7 +997,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'sessions', 'locale'],
       // Exposed for the offline smoke test; the Loader ignores extra fields.
-      __test: { summarize, playbackActivity, updateMeterBand, spectrumTarget, paintShellTrail, shellCommands, shellLabel, formatTrackTime, nextTrack },
+      __test: { summarize, playbackActivity, updateMeterBand, spectrumTarget, shellFlights, shellCommands, shellLabel, formatTrackTime, nextTrack },
       apply(ctx) {
         ctx.effect(() => () => {
           bgm.audio?.pause();
